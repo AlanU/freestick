@@ -78,6 +78,10 @@ namespace freestick {
    // Windows
     #include "USB/platform/Windows/FSWindowsJoystickDeviceManager.h"
     typedef freestick::FSWindowsJoystickDeviceManager FreeStickDeviceManager;
+#elif defined(__EMSCRIPTEN__)
+    // Web (experimental): WebHID in Chrome and Edge
+    #include "USB/platform/Web/FSWebHIDJoystickDeviceManager.h"
+    typedef freestick::FSWebHIDJoystickDeviceManager FreeStickDeviceManager;
 #else
     #include "USB/platform/NULL/FSUSBNullJoystickDeviceManager.h"
     typedef freestick::FSUSBNullJoystickDeviceManager FreeStickDeviceManager;

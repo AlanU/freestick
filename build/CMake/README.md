@@ -110,6 +110,36 @@ FreeStick's public header currently selects the NULL backend for iOS simulators.
 The desktop command-line harness is disabled for iOS and Android; physical input
 on those platforms requires a host app and device testing.
 
+## Web library (experimental)
+
+The web backend reads HID game controllers through the browser's WebHID API.
+**It is experimental and supports Chrome and Edge on desktop computers only**;
+Safari and Firefox have no WebHID. Build it with [Emscripten](https://emscripten.org)
+after activating the emsdk environment (`source <emsdk>/emsdk_env.sh`):
+
+```sh
+emcmake cmake -S build/CMake -B build/CMake/out/web -DCMAKE_BUILD_TYPE=Release
+cmake --build build/CMake/out/web --target FreeStick
+```
+
+The harness is not built for the web. FreeStick adds its browser glue
+(`src/USB/platform/Web/freestick_webhid.js`) to the module that links it with
+`--post-js`, so that module needs:
+
+* a single thread (no pthreads); input arrives as browser events, and `update()`
+  does nothing;
+* the runtime values `HEAPU8` and `HEAP32` exported
+  (`-sEXPORTED_RUNTIME_METHODS=HEAPU8,HEAP32`) and `-sALLOW_MEMORY_GROWTH`
+  if memory may grow;
+* `-fwasm-exceptions` on every compiled source if the module uses C++ exceptions.
+
+The glue is `Module.freestickWebHID`. After the device manager's `init()`, call
+its `start()` to open the controllers the user allowed before and to follow
+connects and disconnects. Call its `requestDevice()` from a button press to
+show the browser's chooser; browsers refuse it otherwise. Pages must be served over HTTPS
+or from `localhost`. Element IDs are `(usage page << 16) | usage`, the same as
+the macOS IOHID backend, so existing HID controller mappings apply.
+
 Toolchain configuration follows the [CMake toolchains documentation](https://cmake.org/cmake/help/latest/manual/cmake-toolchains.7.html).
 
 ## Integration with the future application CMake build

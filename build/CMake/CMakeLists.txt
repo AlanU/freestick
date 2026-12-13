@@ -7,7 +7,7 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_BINARY_DIR)
 endif()
 
 set(_harness_default OFF)
-if(PROJECT_IS_TOP_LEVEL AND NOT ANDROID AND NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
+if(PROJECT_IS_TOP_LEVEL AND NOT ANDROID AND NOT EMSCRIPTEN AND NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
     set(_harness_default ON)
 endif()
 option(FREESTICK_BUILD_HARNESS "Build the desktop command-line harness" ${_harness_default})
@@ -88,6 +88,17 @@ elseif(ANDROID)
         "${FREESTICK_ROOT}/src/USB/platform/Android/jni/src/FSJNI_Wrapper.cpp"
     )
     target_link_libraries(FreeStick PRIVATE android log)
+elseif(EMSCRIPTEN)
+    # Experimental WebHID backend (Chrome and Edge). The browser glue is added
+    # to whatever module links FreeStick; that module must be single-threaded
+    # and keep the backend's EMSCRIPTEN_KEEPALIVE entry points.
+    set(_webhid_glue "${FREESTICK_ROOT}/src/USB/platform/Web/freestick_webhid.js")
+    target_sources(FreeStick PRIVATE
+        "${FREESTICK_ROOT}/src/USB/platform/Web/FSWebHIDJoystick.cpp"
+        "${FREESTICK_ROOT}/src/USB/platform/Web/FSWebHIDJoystickDeviceManager.cpp"
+    )
+    target_link_options(FreeStick INTERFACE "SHELL:--post-js \"${_webhid_glue}\"")
+    set_property(TARGET FreeStick APPEND PROPERTY INTERFACE_LINK_DEPENDS "${_webhid_glue}")
 elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     message(STATUS "FreeStick: Linux uses the existing NULL backend (no hardware input)")
 else()
@@ -95,8 +106,8 @@ else()
 endif()
 
 if(FREESTICK_BUILD_HARNESS)
-    if(ANDROID OR CMAKE_SYSTEM_NAME STREQUAL "iOS")
-        message(FATAL_ERROR "CommandLineHarness is a desktop executable; use FREESTICK_BUILD_HARNESS=OFF for mobile")
+    if(ANDROID OR EMSCRIPTEN OR CMAKE_SYSTEM_NAME STREQUAL "iOS")
+        message(FATAL_ERROR "CommandLineHarness is a desktop executable; use FREESTICK_BUILD_HARNESS=OFF for mobile and web")
     endif()
     set(_harness_dir "${FREESTICK_ROOT}/build/QT/CommandLineHarness")
     add_executable(CommandLineHarness "${_harness_dir}/main.cpp")

@@ -1,0 +1,94 @@
+/**************************************************************************
+   Created by Alan Uthoff on 12/13/2026
+   Copyright (C) 2026.
+
+   This Code is free software; you can redistribute it and/or
+   modify it under the terms of the zlib/libpng License as published
+   by the Free Software Foundation; either
+   version 2.1 of the License, or (at your option) any later version.
+   This software is provided 'as-is', without any express or implied warranty.
+
+   In no event will the authors be held liable for any damages arising from the use of this software.
+
+   Permission is granted to anyone to use this software for any purpose,
+   including commercial applications, and to alter it and redistribute
+   it freely, subject to the following restrictions:
+
+   1. The origin of this software must not be misrepresented;
+   you must not claim that you wrote the original software.
+   If you use this software in a product, an acknowledgment
+   in the product documentation would be appreciated but is not required.
+
+   2. Altered source versions must be plainly marked as such,
+   and must not be misrepresented as being the original software.
+
+   3. This notice may not be removed or altered from any source distribution.
+**************************************************************************/
+#pragma once
+#include "USB/common/FSUSBJoystickDeviceManager.h"
+#include "USB/platform/Web/FSWebHIDJoystick.h"
+#include <cstdint>
+#include <map>
+#include <string>
+#include <vector>
+
+namespace freestick
+{
+    /**
+     * Experimental browser backend (Emscripten + WebHID; Chrome and Edge).
+     *
+     * The browser glue, src/USB/platform/Web/freestick_webhid.js, is linked
+     * into the module with --post-js. It opens HID game controllers the user
+     * has granted, sends each one's input report layout to deviceAdded() and
+     * forwards every input report to inputReport(). The manager decodes the
+     * report fields and feeds them through the same element and mapping code
+     * as the macOS HID backend; element IDs are (usage page << 16) | usage.
+     *
+     * Everything runs on the browser's main thread, so the backend has no
+     * threads or locks. Only one manager may be active in a module.
+     */
+    class FSWebHIDJoystickDeviceManager : public FSUSBJoystickDeviceManager
+    {
+    public:
+        FSWebHIDJoystickDeviceManager();
+        virtual ~FSWebHIDJoystickDeviceManager();
+        virtual void init();
+        virtual void update();
+
+        /// The manager the browser glue talks to, or nullptr.
+        static FSWebHIDJoystickDeviceManager * active();
+
+        /// A buffer the glue copies device information and reports into. It
+        /// grows only when a larger size is asked for.
+        uint8_t * buffer(int size);
+
+        /// items: for each input report item, in report order, the words
+        /// reportID, flags, reportSize, reportCount, logicalMin, logicalMax,
+        /// usageMin, usageMax, usageCount, then usageCount usages. Usages are
+        /// extended: (usage page << 16) | usage. Flags: see ItemFlags.
+        void deviceAdded(int handle, vendorIDType vendorID, productIDType productID,
+                         const char * productName, const int32_t * items, int itemWords);
+        void deviceRemoved(int handle);
+        void inputReport(int handle, int reportID, const uint8_t * data, int length);
+
+        enum ItemFlags { ItemConstant = 1, ItemArray = 2, ItemRange = 4 };
+
+    private:
+        struct Field
+        {
+            int reportID;
+            uint32_t bitOffset;
+            uint32_t bitSize;
+            bool isSigned;
+            bool seen; // first report received
+            idNumber elementID;
+        };
+        struct Device
+        {
+            idNumber deviceID;
+            std::vector<Field> fields;
+        };
+        std::map<int, Device> _devices;
+        std::vector<uint8_t> _buffer;
+    };
+}

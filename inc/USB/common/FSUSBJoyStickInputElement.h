@@ -31,6 +31,7 @@ and must not be misrepresented as being the original software.
 #include "FSUSBDeviceManager.h"
 #include <stack>
 #include <queue>
+#include <ctime>
 namespace freestick
 {
 

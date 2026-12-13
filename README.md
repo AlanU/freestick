@@ -1,28 +1,44 @@
 # FreeStick is a Cross Platform Joystick and Gamepad Library written in C++ 11 #
 
 ### Requirements ###
-[Qmake](http://qt-project.org) - build system (The QT framework is NOT a requirement and is NOT used in this Lib)
-
-C++ compiler
-
-### Documentation ###
-See the [online docs](http://freestick.org/docs/) or the [doc](https://bitbucket.org/freestick/freestick/src/) folder in repo for more documentation.
+* [CMake](https://cmake.org) 3.21 or newer - the main build system (see [build/CMake/README.md](build/CMake/README.md))
+* A C++11 compiler and the SDK for the target platform
+* [Qmake](http://qt-project.org) projects are still available in `build/QT`. The Qt framework is NOT a requirement and is NOT used in this library.
 
 ### Getting started ###
-The easies way to get started is to download [QT](http://qt-project.org/downloads) and open up the FreeStick.pro (to just build the lib) or FreeStickTestApp.pro (example program)
- 
-There is a NULL device if you wish to build and test the code out on an unsupported platform. 
+Build the library and the command line test harness from the repository root:
 
-### Notes ###
-This code is in a alpha state and currently only works on MacOSX, Android/Fire TV, Windows (coming soon).
+```sh
+cmake -S build/CMake -B build/CMake/out/desktop-debug -DCMAKE_BUILD_TYPE=Debug
+cmake --build build/CMake/out/desktop-debug --parallel
+build/CMake/out/desktop-debug/CommandLineHarness
+```
 
-The future versions will support iOS/Apple TV, NDK Only Android ,and Linux.
+[build/CMake/README.md](build/CMake/README.md) covers Windows, Android, iOS, the web, release packages and adding FreeStick to another CMake project.
+
+There is a NULL device if you wish to build and test the code on an unsupported platform.
+
+### Platforms ###
+
+| Platform | Backend | Status |
+|---|---|---|
+| macOS | IOHID, plus GameController for MFi controllers | Alpha |
+| iOS / tvOS | GameController (MFi) | Alpha |
+| Android / Fire TV | Android input devices (Java/JNI) | Alpha |
+| Windows | XInput and DirectInput | Alpha |
+| Linux | NULL backend only (no controller support yet) | Builds |
+| Web (WebAssembly) | WebHID, built with Emscripten | **Experimental**: Chrome and Edge only |
+
+The web backend uses the browser's WebHID API, which Chrome and Edge support on desktop computers. Safari and Firefox do not support WebHID. The page must be served over HTTPS (or from localhost), and the user must pick each controller once in the browser's chooser.
 
 We are looking for contributors. Contact AlanU for more information
 
+### Documentation ###
+See the [online docs](http://freestick.org/docs/) or the [doc](doc) folder in the repo for more documentation.
+
 ### License ###
 FreeStick is licensed under the [Zlib license]( http://opensource.org/licenses/Zlib)
-  
+
 ### Other Mirrors ###
 [GitHub mirror](https://github.com/AlanU/freestick)(may be out of date with this repo)
 
@@ -93,3 +109,7 @@ Then register your class with the Device Manager for the call back you are intre
 **Android:**
 
 * Any controller supported by the OS
+
+**Web (experimental, Chrome and Edge):**
+
+* HID game controllers the browser allows through WebHID. Controllers use the same HID mappings as macOS.

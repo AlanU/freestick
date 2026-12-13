@@ -1,0 +1,271 @@
+/**************************************************************************
+   Created by Alan Uthoff on 12/13/2026
+   Copyright (C) 2026.
+
+   This Code is free software; you can redistribute it and/or
+   modify it under the terms of the zlib/libpng License as published
+   by the Free Software Foundation; either
+   version 2.1 of the License, or (at your option) any later version.
+   This software is provided 'as-is', without any express or implied warranty.
+
+   In no event will the authors be held liable for any damages arising from the use of this software.
+
+   Permission is granted to anyone to use this software for any purpose,
+   including commercial applications, and to alter it and redistribute
+   it freely, subject to the following restrictions:
+
+   1. The origin of this software must not be misrepresented;
+   you must not claim that you wrote the original software.
+   If you use this software in a product, an acknowledgment
+   in the product documentation would be appreciated but is not required.
+
+   2. Altered source versions must be plainly marked as such,
+   and must not be misrepresented as being the original software.
+
+   3. This notice may not be removed or altered from any source distribution.
+**************************************************************************/
+#include "USB/platform/Web/FSWebHIDJoystickDeviceManager.h"
+#include "USB/common/FSUSBJoyStickInputElement.h"
+#include "../src/3rdParty/EELog/src/EELog.h"
+#include <emscripten.h>
+
+using namespace freestick;
+
+namespace
+{
+    FSWebHIDJoystickDeviceManager * activeManager = nullptr;
+
+    // Reads bitSize (1-32) bits starting at bitOffset, least significant bit
+    // first, as HID reports are laid out. Returns false past the end.
+    bool readField(const uint8_t * data, int length, uint32_t bitOffset, uint32_t bitSize, uint32_t & out)
+    {
+        const uint32_t first = bitOffset >> 3;
+        const uint32_t last = (bitOffset + bitSize - 1) >> 3;
+        if (length <= 0 || last >= static_cast<uint32_t>(length))
+            return false;
+        uint64_t raw = 0;
+        for (uint32_t index = first; index <= last; ++index)
+            raw |= static_cast<uint64_t>(data[index]) << (8 * (index - first));
+        raw >>= (bitOffset & 7);
+        const uint64_t mask = bitSize >= 32 ? 0xffffffffull : ((1ull << bitSize) - 1);
+        out = static_cast<uint32_t>(raw & mask);
+        return true;
+    }
+}
+
+FSWebHIDJoystickDeviceManager::FSWebHIDJoystickDeviceManager()
+{
+}
+
+FSWebHIDJoystickDeviceManager::~FSWebHIDJoystickDeviceManager()
+{
+    if (activeManager == this)
+        activeManager = nullptr;
+}
+
+void FSWebHIDJoystickDeviceManager::init()
+{
+    FSUSBJoystickDeviceManager::init();
+    activeManager = this;
+    // Devices the glue opened before this manager existed are announced again.
+    EM_ASM({
+        if (Module['freestickWebHID']) Module['freestickWebHID']['announceAll']();
+    });
+}
+
+void FSWebHIDJoystickDeviceManager::update()
+{
+    // Input arrives through browser events (inputReport), not by polling.
+}
+
+FSWebHIDJoystickDeviceManager * FSWebHIDJoystickDeviceManager::active()
+{
+    return activeManager;
+}
+
+uint8_t * FSWebHIDJoystickDeviceManager::buffer(int size)
+{
+    if (size <= 0)
+        return nullptr;
+    if (_buffer.size() < static_cast<size_t>(size))
+        _buffer.resize(static_cast<size_t>(size));
+    return _buffer.data();
+}
+
+void FSWebHIDJoystickDeviceManager::deviceAdded(int handle, vendorIDType vendorID, productIDType productID,
+                                                const char * productName, const int32_t * items, int itemWords)
+{
+    if (_devices.find(handle) != _devices.end() || !items)
+        return;
+
+    Device device;
+    device.deviceID = getNextID();
+    FSWebHIDJoystick * joystick = new FSWebHIDJoystick(device.deviceID, vendorID, productID,
+                                                       productName ? productName : "");
+    std::map<int, uint32_t> reportBits;
+    int word = 0;
+    while (word + 9 <= itemWords)
+    {
+        const int reportID = items[word];
+        const int flags = items[word + 1];
+        const uint32_t reportSize = static_cast<uint32_t>(items[word + 2]);
+        const uint32_t reportCount = static_cast<uint32_t>(items[word + 3]);
+        const minMaxNumber logicalMin = items[word + 4];
+        const minMaxNumber logicalMax = items[word + 5];
+        const uint32_t usageMin = static_cast<uint32_t>(items[word + 6]);
+        const uint32_t usageMax = static_cast<uint32_t>(items[word + 7]);
+        const int usageCount = items[word + 8];
+        const int32_t * usages = items + word + 9;
+        word += 9 + (usageCount > 0 ? usageCount : 0);
+        if (word > itemWords)
+            break;
+
+        uint32_t & bit = reportBits[reportID];
+        for (uint32_t index = 0; index < reportCount; ++index)
+        {
+            const uint32_t offset = bit;
+            bit += reportSize;
+            // Padding and array (selector) fields only move the offset.
+            if ((flags & (ItemConstant | ItemArray)) || reportSize == 0 || reportSize > 32)
+                continue;
+            uint32_t usage = 0;
+            if (flags & ItemRange)
+            {
+                usage = usageMin + index;
+                if (usage > usageMax)
+                    usage = usageMax;
+            }
+            else if (usageCount > 0)
+            {
+                usage = static_cast<uint32_t>(usages[index < static_cast<uint32_t>(usageCount) ? index : usageCount - 1]);
+            }
+            else
+            {
+                continue;
+            }
+            const idNumber elementID = createIdForElement(usage & 0xffff, usage >> 16);
+            if (joystick->findInputElement(elementID))
+                continue; // The first field with a usage is the element.
+
+            // The resting value is not known until the first report, which
+            // calibrates the element (see inputReport).
+            const minMaxNumber initial = logicalMin < 0 ? 0 : logicalMin;
+            FSUSBJoyStickInputElement element(elementID, device.deviceID, logicalMin, logicalMax,
+                                              vendorID, productID, *this, initial,
+                                              static_cast<minMaxNumber>(device.fields.size()));
+            joystick->addInputElement(element);
+            Field field;
+            field.reportID = reportID;
+            field.bitOffset = offset;
+            field.bitSize = reportSize;
+            field.isSigned = logicalMin < 0;
+            field.seen = false;
+            field.elementID = elementID;
+            device.fields.push_back(field);
+        }
+    }
+
+    EE_DEBUG << "WebHID controller added: vendor " << vendorID << " product " << productID
+             << " with " << device.fields.size() << " input fields" << std::endl;
+    _devices[handle] = device;
+    addDevice(joystick);
+}
+
+void FSWebHIDJoystickDeviceManager::deviceRemoved(int handle)
+{
+    std::map<int, Device>::iterator found = _devices.find(handle);
+    if (found == _devices.end())
+        return;
+    const idNumber deviceID = found->second.deviceID;
+    _devices.erase(found);
+    removeDevice(const_cast<FSBaseDevice *>(getDevice(deviceID)));
+}
+
+void FSWebHIDJoystickDeviceManager::inputReport(int handle, int reportID, const uint8_t * data, int length)
+{
+    std::map<int, Device>::iterator found = _devices.find(handle);
+    if (found == _devices.end())
+        return;
+    Device & device = found->second;
+    const FSUSBJoystick * joystick = getUSBJoystickDevice(device.deviceID);
+    if (!joystick)
+        return;
+
+    for (Field & field : device.fields)
+    {
+        if (field.reportID != reportID)
+            continue;
+        uint32_t raw = 0;
+        if (!readField(data, length, field.bitOffset, field.bitSize, raw))
+            continue;
+        int64_t value = raw;
+        if (field.isSigned && field.bitSize < 32 && (raw & (1u << (field.bitSize - 1))))
+            value -= (1ll << field.bitSize);
+        else if (field.isSigned && field.bitSize == 32)
+            value = static_cast<int32_t>(raw);
+
+        FSUSBJoyStickInputElement * element =
+            const_cast<FSUSBJoyStickInputElement *>(joystick->findInputElement(field.elementID));
+        if (!element)
+            continue;
+        const physicalValueNumber current = static_cast<physicalValueNumber>(value);
+        if (!field.seen)
+        {
+            // The first report gives the resting value: calibrate from it and
+            // store it without an event, as the macOS backend's elements start
+            // quietly. A button already pressed is still reported, because
+            // some controllers send nothing until their first change.
+            field.seen = true;
+            element->recalibrate(current, element->getMinValue(), element->getMaxValue());
+            const bool pressedButton = element->getMinValue() == 0 && element->getMaxValue() == 1 && current != 0;
+            if (!pressedButton)
+            {
+                element->setValue(current);
+                continue;
+            }
+        }
+        if (element->getValue() != current)
+            updateEvents(device.deviceID, element, current);
+    }
+}
+
+// C entry points for the browser glue (freestick_webhid.js). They return -1
+// when no manager is active.
+extern "C"
+{
+    EMSCRIPTEN_KEEPALIVE uint8_t * freestick_webhid_buffer(int size)
+    {
+        FSWebHIDJoystickDeviceManager * manager = FSWebHIDJoystickDeviceManager::active();
+        return manager ? manager->buffer(size) : nullptr;
+    }
+
+    EMSCRIPTEN_KEEPALIVE int freestick_webhid_device_added(int handle, int vendorID, int productID,
+                                                           const char * productName,
+                                                           const int32_t * items, int itemWords)
+    {
+        FSWebHIDJoystickDeviceManager * manager = FSWebHIDJoystickDeviceManager::active();
+        if (!manager)
+            return -1;
+        manager->deviceAdded(handle, static_cast<vendorIDType>(vendorID), static_cast<productIDType>(productID),
+                             productName, items, itemWords);
+        return 0;
+    }
+
+    EMSCRIPTEN_KEEPALIVE int freestick_webhid_device_removed(int handle)
+    {
+        FSWebHIDJoystickDeviceManager * manager = FSWebHIDJoystickDeviceManager::active();
+        if (!manager)
+            return -1;
+        manager->deviceRemoved(handle);
+        return 0;
+    }
+
+    EMSCRIPTEN_KEEPALIVE int freestick_webhid_input_report(int handle, int reportID, const uint8_t * data, int length)
+    {
+        FSWebHIDJoystickDeviceManager * manager = FSWebHIDJoystickDeviceManager::active();
+        if (!manager)
+            return -1;
+        manager->inputReport(handle, reportID, data, length);
+        return 0;
+    }
+}
