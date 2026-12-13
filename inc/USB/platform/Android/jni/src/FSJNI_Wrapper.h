@@ -51,12 +51,33 @@ enum class UpdateType:int
 };
 
 #ifdef __cplusplus
+#include <string>
 #include <vector>
+
+// Altered (2026-12): what FreestickDeviceManager.java reports about a controller.
+struct FSAndroidAxisRange
+{
+    int axis;
+    float min;
+    float max;
+};
+struct FSAndroidDeviceInfo
+{
+    std::string name;
+    int vendorID = 0;
+    int productID = 0;
+    std::vector<int> keyCodes;               // gamepad and D-pad keys the device has
+    std::vector<FSAndroidAxisRange> axes;    // joystick axes with their ranges
+};
+
 extern "C" {
 #endif
     JNIEXPORT void JNICALL Java_org_freestick_FreestickDeviceManager_gamepadWasAdded(JNIEnv *env, jobject thisObj,jint HID_ID);
+    // Altered (2026-12): adds a controller with the information Java read from InputDevice.
+    JNIEXPORT void JNICALL Java_org_freestick_FreestickDeviceManager_gamepadWasAddedWithInfo(JNIEnv *env, jobject thisObj,jint HID_ID,jstring name,jint vendorID,jint productID,jintArray keyCodes,jfloatArray axisRanges);
     JNIEXPORT void JNICALL Java_org_freestick_FreestickDeviceManager_gamepadWasRemoved(JNIEnv *env, jobject thisObj,jint HID_ID);
-    JNIEXPORT bool JNICALL Java_org_freestick_FreestickDeviceManager_gamepadDeviceUpdate(JNIEnv *env, jobject thisObj,jint deviceid,jint code,jint type,jfloat value,jint min,jint max);
+    // Altered (2026-12): returns jboolean to match the Java declaration.
+    JNIEXPORT jboolean JNICALL Java_org_freestick_FreestickDeviceManager_gamepadDeviceUpdate(JNIEnv *env, jobject thisObj,jint deviceid,jint code,jint type,jfloat value,jint min,jint max);
     JNIEXPORT void JNICALL Java_org_freestick_FreestickDeviceManager_updateJoystickConnectedStatus(JNIEnv *env, jobject thisObj );
 #ifdef __cplusplus
 }
@@ -64,10 +85,15 @@ class IJNICallBack
 {
 public:
     virtual void gamepadWasAddedFromJINBridge(int hid_id,JavaVM * jvm) = 0;
+    virtual void gamepadWasAddedWithInfoFromJINBridge(int hid_id,const FSAndroidDeviceInfo & info) = 0;
     virtual void gamepadWasRemovedFromJINBridge(int hid_id) = 0;
     virtual bool gamepadWasUpdatedFromJINBridge(int deviceid,int code,JNICallBackType type,float value,int min,int max) = 0;
 };
 
+// Altered (2026-12): the deregister methods were empty, so a destroyed manager
+// kept receiving callbacks; they now remove the listener, and
+// deregisterDeviceWasUpdated was added. Registering twice is ignored.
+// All calls happen on the Android main thread (no locking).
 class JNIBridge
 {
     public:
@@ -75,8 +101,10 @@ class JNIBridge
        static void registerDeviceWasAdded(IJNICallBack * listener);
        static void registerDeviceWasRemoved(IJNICallBack * listener);
        static void registerDeviceWasUpdated(IJNICallBack * listener);
-       static void deregisterDeviceWasAdded(IJNICallBack * listener){}
-       static void deregisterDeviceWasRemoved(IJNICallBack * listener){}
+       static void deregisterDeviceWasAdded(IJNICallBack * listener);
+       static void deregisterDeviceWasRemoved(IJNICallBack * listener);
+       static void deregisterDeviceWasUpdated(IJNICallBack * listener);
+       static void deviceAdded(int hidDeviceID, const FSAndroidDeviceInfo & info);
        static void update(int hidDeviceID, UpdateType type);
        static void update(int hidDeviceID, UpdateType type,JavaVM * jvm);
        static bool updateValue(int deviceid,int code,JNICallBackType type,float value,int min,int max);

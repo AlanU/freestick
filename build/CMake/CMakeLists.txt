@@ -59,7 +59,7 @@ if(APPLE)
             "${FREESTICK_ROOT}/src/3rdParty/Mac/IOHID/IOHIDDevice_.c"
             "${FREESTICK_ROOT}/src/3rdParty/Mac/IOHID/IOHIDElement_.c"
             "${FREESTICK_ROOT}/src/3rdParty/Mac/IOHID/ImmrHIDUtilAddOn.c"
-            "${FREESTICK_ROOT}/src/USB/platform/MacOSX/FSMacOSXJoystickDeviceManager.cpp"
+            "${FREESTICK_ROOT}/src/USB/platform/MacOSX/FSMacOSXJoystickDeviceManager.mm"
             "${FREESTICK_ROOT}/src/USB/platform/MacOSX/FSUSBMacOSXJoystick.cpp"
             "${FREESTICK_ROOT}/src/USB/platform/MacOSX/FSMacUtil.mm"
             "${FREESTICK_ROOT}/src/USB/platform/MacOSX/FSUSBMacOSXJoystickDeviceManager.mm"

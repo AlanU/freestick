@@ -29,6 +29,7 @@ and must not be misrepresented as being the original software.
 #pragma once
 #include "USB/common/FSUSBJoystick.h"
 #include "USB/common/FSUSBJoystickDeviceManager.h"
+#include "FSJNI_Wrapper.h"
 #include <jni.h>
 namespace freestick
 {
@@ -36,9 +37,19 @@ namespace freestick
     {
         private:
             int _androidDeviceID;
+            unsigned int _elementCount = 0;
+            void addElement(idNumber id, minMaxNumber min, minMaxNumber max);
         protected:
             FSAndroidJoystick();
         public:
+            // Altered (2026-12): Android key codes and axis codes overlap, so
+            // axis elements use IDs from MotionElementBase upward.
+            static const idNumber MotionElementBase = 0x10000;
+            static idNumber keyElementID(int keyCode) { return static_cast<idNumber>(keyCode); }
+            static idNumber motionElementID(int axis) { return MotionElementBase + static_cast<idNumber>(axis); }
+            static bool isMotionElementID(idNumber id) { return id >= MotionElementBase; }
+            static int androidCodeForElementID(idNumber id) { return isMotionElementID(id) ? static_cast<int>(id - MotionElementBase) : static_cast<int>(id); }
+
             FSAndroidJoystick(int androidDeviceID,
                               idNumber joyStickID,
                               unsigned int numberOfButtons,
@@ -46,6 +57,14 @@ namespace freestick
                               unsigned int numberOfDigitalSticks,
                               bool forceFeedBackSupported ,
                               JavaVM * jvm);
+            // Altered (2026-12): builds the device from what Java reported and
+            // adds an element for each key and axis.
+            FSAndroidJoystick(int androidDeviceID,
+                              idNumber joyStickID,
+                              const FSAndroidDeviceInfo & info,
+                              unsigned int numberOfButtons,
+                              unsigned int numberOfAnlogSticks,
+                              unsigned int numberOfDigitalSticks);
             unsigned int Init(FSUSBJoystickDeviceManager & usbJoystickManager);
             virtual ~FSAndroidJoystick(){};
             int getAndroidID() const {return _androidDeviceID;}

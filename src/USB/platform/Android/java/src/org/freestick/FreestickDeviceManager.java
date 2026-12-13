@@ -33,6 +33,9 @@ import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 
+import java.util.ArrayList;
+import java.util.HashSet;
+
 public class FreestickDeviceManager implements InputManager.InputDeviceListener {
 
     static {
@@ -42,6 +45,11 @@ public class FreestickDeviceManager implements InputManager.InputDeviceListener 
 
     public native void gamepadWasAdded(int deviceid);
 
+    // Altered (2026-12): adds a controller with what InputDevice reports.
+    // axisRanges holds (axis, min, max) triples.
+    public native void gamepadWasAddedWithInfo(int deviceid, String name, int vendorId,
+            int productId, int[] keyCodes, float[] axisRanges);
+
     public native void gamepadWasRemoved(int deviceid);
 
     public native boolean gamepadDeviceUpdate(int deviceid, int code, int type, float value,
@@ -49,28 +57,124 @@ public class FreestickDeviceManager implements InputManager.InputDeviceListener 
 
     public native void updateJoystickConnectedStatus();
 
+    // Altered (2026-12): per-event logging ran at warning level for every key
+    // and motion event. It is off unless enabled here.
+    private static final boolean LOG_EVENTS = false;
+
+    // Altered (2026-12): controllers reported to native code and not yet
+    // removed, so syncDevices can report the ones that went away. Main thread only.
+    private final HashSet<Integer> knownDevices = new HashSet<Integer>();
+
     public FreestickDeviceManager() {
         Log.w("FreeStick Device", "Was Created");
     }
 
+    // Altered (2026-12): only controllers are added (any input device used to
+    // be), and they are added with their IDs, keys and axes.
     @Override
     public void onInputDeviceAdded(int deviceid) {
         Log.w("FreeStick Device", "gamepadWasAdded " + deviceid);
-
-        gamepadWasAdded(deviceid);
+        InputDevice device = InputDevice.getDevice(deviceid);
+        if (isController(device) && knownDevices.add(deviceid)) {
+            addController(device);
+        }
     }
 
     @Override
     public void onInputDeviceRemoved(int deviceId) {
         Log.w("FreeStick Device", "onInputDeviceRemoved");
-
+        knownDevices.remove(deviceId);
         gamepadWasRemoved(deviceId);
     }
 
+    // Altered (2026-12): this callback was empty.
     @Override
     public void onInputDeviceChanged(int deviceId) {
         Log.w("FreeStick", "onInputDeviceChanged");
+        syncDevices();
+    }
 
+    // Altered (2026-12): adds connected controllers not yet reported and removes
+    // reported ones that are gone, for example after the app was paused.
+    public void syncDevices() {
+        HashSet<Integer> present = new HashSet<Integer>();
+        for (int id : InputDevice.getDeviceIds()) {
+            InputDevice device = InputDevice.getDevice(id);
+            if (isController(device)) {
+                present.add(id);
+                if (knownDevices.add(id)) {
+                    addController(device);
+                }
+            }
+        }
+        for (Integer id : new ArrayList<Integer>(knownDevices)) {
+            if (!present.contains(id)) {
+                knownDevices.remove(id);
+                gamepadWasRemoved(id);
+            }
+        }
+    }
+
+    private static boolean isController(InputDevice device) {
+        if (device == null || device.isVirtual()) {
+            return false;
+        }
+        int sources = device.getSources();
+        String name = device.getName();
+        // This is the only way to not have HDMI deck devices added with sdk 13
+        return (((sources & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD)
+                || ((sources & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK)
+                || ((sources & InputDevice.SOURCE_DPAD) == InputDevice.SOURCE_DPAD))
+                && !name.contains("HDMI") && !name.contains("amazon-cec");
+    }
+
+    // Gamepad buttons and D-pad keys, the keys a controller can report.
+    private static final int[] CONTROLLER_KEYS = controllerKeys();
+
+    private static int[] controllerKeys() {
+        ArrayList<Integer> keys = new ArrayList<Integer>();
+        for (int code = 0; code <= KeyEvent.getMaxKeyCode(); code++) {
+            if (KeyEvent.isGamepadButton(code)
+                    || (code >= KeyEvent.KEYCODE_DPAD_UP && code <= KeyEvent.KEYCODE_DPAD_CENTER)) {
+                keys.add(code);
+            }
+        }
+        int[] result = new int[keys.size()];
+        for (int i = 0; i < result.length; i++) {
+            result[i] = keys.get(i);
+        }
+        return result;
+    }
+
+    private void addController(InputDevice device) {
+        boolean[] has = device.hasKeys(CONTROLLER_KEYS);
+        ArrayList<Integer> keys = new ArrayList<Integer>();
+        for (int i = 0; i < CONTROLLER_KEYS.length; i++) {
+            if (has[i]) {
+                keys.add(CONTROLLER_KEYS[i]);
+            }
+        }
+        int[] keyCodes = new int[keys.size()];
+        for (int i = 0; i < keyCodes.length; i++) {
+            keyCodes[i] = keys.get(i);
+        }
+
+        ArrayList<Float> ranges = new ArrayList<Float>();
+        HashSet<Integer> axes = new HashSet<Integer>();
+        for (InputDevice.MotionRange range : device.getMotionRanges()) {
+            if (range.isFromSource(InputDevice.SOURCE_CLASS_JOYSTICK) && axes.add(range.getAxis())) {
+                ranges.add((float) range.getAxis());
+                ranges.add(range.getMin());
+                ranges.add(range.getMax());
+            }
+        }
+        float[] axisRanges = new float[ranges.size()];
+        for (int i = 0; i < axisRanges.length; i++) {
+            axisRanges[i] = ranges.get(i);
+        }
+
+        gamepadWasAddedWithInfo(device.getId(), device.getName(), device.getVendorId(),
+                device.getProductId(), keyCodes, axisRanges);
     }
 
     // taken from google's example
@@ -102,10 +206,18 @@ public class FreestickDeviceManager implements InputManager.InputDeviceListener 
         return 0;
     }
 
+    // Altered (2026-12): axes the device has no range for are skipped. They read
+    // 0, and several axes share one control (LTRIGGER and BRAKE are both the
+    // left trigger), so a missing axis reset that control on every event.
     private boolean processAxisEvent(MotionEvent event, int hIndex, int motion_axis) {
-        Log.w("FreeStick", "processAxisEvent" + motion_axis);
+        if (LOG_EVENTS) {
+            Log.w("FreeStick", "processAxisEvent" + motion_axis);
+        }
 
         InputDevice eventDevice = event.getDevice();
+        if (eventDevice == null || eventDevice.getMotionRange(motion_axis) == null) {
+            return false;
+        }
         if (motion_axis == MotionEvent.AXIS_X || motion_axis == MotionEvent.AXIS_Y
                 || motion_axis == MotionEvent.AXIS_Z || motion_axis == MotionEvent.AXIS_RZ) {
             float axis = FreestickDeviceManager.getCenteredAxis(event, eventDevice, motion_axis,
@@ -131,7 +243,9 @@ public class FreestickDeviceManager implements InputManager.InputDeviceListener 
                 && (event.getAction() == MotionEvent.ACTION_MOVE))
         // if (((event.getSource() & InputDevice.SOURCE_CLASS_JOYSTICK) != 0)
         {
-            Log.w("FreeStick", "handelMotionEvent : " + event.toString());
+            if (LOG_EVENTS) {
+                Log.w("FreeStick", "handelMotionEvent : " + event.toString());
+            }
             InputDevice eventDevice = event.getDevice();
             final int historySize = event.getHistorySize();
             final int pointerCount = event.getPointerCount();
@@ -175,12 +289,12 @@ public class FreestickDeviceManager implements InputManager.InputDeviceListener 
 
     public boolean handelButtonEvent(KeyEvent event) {
         if (event.getAction() == KeyEvent.ACTION_UP || event.getAction() == KeyEvent.ACTION_DOWN) {
-            Log.w("FreeStick", "handelButtonEvent : " + event.toString());
+            if (LOG_EVENTS) {
+                Log.w("FreeStick", "handelButtonEvent : " + event.toString());
+            }
             float value = event.getAction();
             int code = event.getKeyCode();
-            Log.w("FreeStick", "calling gamepadDeviceUpdate");
             boolean handled = gamepadDeviceUpdate(event.getDeviceId(), code, 2, value, 0, 1);
-            Log.w("FreeStick", "Back From calling gamepadDeviceUpdate");
             if (handled) {
                 return true;
             }
@@ -189,33 +303,11 @@ public class FreestickDeviceManager implements InputManager.InputDeviceListener 
         return false;
     }
 
+    // Altered (2026-12): uses syncDevices, which also reports removals and
+    // skips devices that disappear during the scan.
     public void checkForNewJoysticks(InputManager inputManger) {
         if (inputManger != null) {
-            int[] ids = InputDevice.getDeviceIds();// inputManger.getInputDeviceIds();
-            Log.w("FreeStick", "checkForNewJoysticks lengthe" + ids.length);
-            int keybordtype;
-
-            for (int i = 0; i < ids.length; i++) {
-                Log.w("FreeStick", "java found device id " + ids[i] + " at " + i);
-                InputDevice currentDevice = InputDevice.getDevice(ids[i]); // inputManger.getInputDevice(ids[i]);
-                int sources = currentDevice.getSources();
-                String name = currentDevice.getName();
-                if (((sources & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD)
-                        || ((sources & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK)
-                        || ((sources & InputDevice.SOURCE_DPAD) == InputDevice.SOURCE_DPAD)) {
-                    // This is the only way to not have HDMI deck deives added
-                    // with sdk 13
-                    // This could be fixed with amazon's fire tv GamController
-                    // class that would handel players
-                    if (!currentDevice.isVirtual() && !name.contains("HDMI")
-                            && !name.contains("amazon-cec")) {
-                        this.onInputDeviceAdded(ids[i]);
-                        Log.w("FreeStick", "device on resume " + currentDevice.toString()
-                                + " with id " + currentDevice.getId());
-                    }
-
-                }
-            }
+            syncDevices();
         }
     }
 

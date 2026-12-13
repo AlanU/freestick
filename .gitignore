@@ -71,3 +71,9 @@ build/QT/JoyStickConfig/*_qml.cpp
 # CMake generated files (build definitions remain tracked)
 /build/CMake/out/
 /build/CMake/CMakeUserPresets.json
+
+build/QT/FreeStick/.DS_Store
+
+build/QT/FreeStick/build/.DS_Store
+
+.DS_Store

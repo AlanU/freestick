@@ -10,3 +10,30 @@ void setManger(freestick::IMuitControllerManager * manager);
 void unSetManger();
 std::pair<bool,uint32_t> getVendroAndProductID(const void * controller);
 bool isMFISupported();
+// Altered: identifier comparison that ignores IOKit/GameController spelling differences.
+std::string normalizeControllerIdentifier(const std::string & identifier);
+// Altered: asynchronously (main queue) re-run GameController discovery on live
+// FSMFIJoystickDeviceManager instances. Called when the HID side records a newly
+// GameController-owned device so a controller GameController reported earlier is
+// not lost. Never runs synchronously inside the caller.
+void requestGameControllerReconcile();
+
+// Diagnostics (no behavior change). Enabled at runtime with FREESTICK_DIAG=1 in
+// the environment; output goes to stderr so it works in the harness and in
+// GamePad Inspector without rebuilding.
+bool freestickDiagEnabled();
+void freestickDiag(const char * format, ...) __attribute__((format(printf, 1, 2)));
+void freestickDiagLogGameControllers(const char * where);
+#ifdef __OBJC__
+#import <Foundation/Foundation.h>
+static inline const char * freestickDiagCString(id obj)
+{
+    if (!obj) return "(null)";
+    if ([obj isKindOfClass:[NSString class]])
+    {
+        const char * s = [(NSString *)obj UTF8String];
+        return s ? s : "(null)";
+    }
+    return "(non-string)";
+}
+#endif

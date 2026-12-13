@@ -43,10 +43,15 @@ and must not be misrepresented as being the original software.
 #import <GameController/GCProductCategories.h>
 #import "USB/platform/MacOSX/GCController+hidServices.h"//need to check on mac OS less than 11 if the device is handeld by GCController
 #import <Foundation/Foundation.h>
+#include <stdexcept>
+#include <sstream>
 using namespace freestick;
 
 FSUSBMacOSXJoystickDeviceManager::FSUSBMacOSXJoystickDeviceManager()
 {
+    // Altered: support failed/partial initialization and owner-loop teardown.
+    hidManagerGamePad = nullptr;
+    hidManagerJoyStick = nullptr;
     IOHIDDeviceToIDMap.clear();
 }
 
@@ -246,21 +251,46 @@ uint32_t FSUSBMacOSXJoystickDeviceManager::createIdForElement(uint32_t usage, ui
 
 bool isHidDeviceMFI(NSString * controllerId)
 {
-    for(GCController * controller in [GCController controllers])
+   // Query the controller list once; the previous code queried it twice and
+   // never used the first result.
+   NSArray<GCController *> * clist =  [GCController controllers];
+    for(GCController * controller in clist)
        {
          // Altered: enumeration alone does not identify an MFi controller.
          // Preserve legacy matching where the category constant is unavailable.
-         if (@available(macOS 12.0, *))
+
+        if (@available(macOS 12.0, *))
          {
              if (![controller.productCategory isEqualToString:GCProductCategoryMFi])
                  continue;
          }
-         if([controller respondsToSelector:@selector(identifier)] && [[controller identifier] isEqualToString:controllerId ])
+         // Altered: compare normalized identifiers (see normalizeControllerIdentifier).
+         if(controllerId != nil && [controller respondsToSelector:@selector(identifier)] && [controller identifier] != nil &&
+            normalizeControllerIdentifier([[controller identifier] UTF8String]) == normalizeControllerIdentifier([controllerId UTF8String]))
          {
               return true;
          }
        }
        return false;
+}
+
+// Altered: true when GameController currently exposes the device with the given
+// LOGICAL_DEVICE identifier only through its generic HID profile
+// (GCProductCategoryHID, macOS 13+). Such devices use FreeStick's native mappings.
+static bool isGenericHIDGameController(NSString * controllerId)
+{
+    if (controllerId == nil) return false;
+    if (@available(macOS 13.0, *))
+    {
+        const std::string wanted = normalizeControllerIdentifier([controllerId UTF8String]);
+        for (GCController * controller in [GCController controllers])
+        {
+            if (![controller respondsToSelector:@selector(identifier)] || [controller identifier] == nil) continue;
+            if (normalizeControllerIdentifier([[controller identifier] UTF8String]) != wanted) continue;
+            return [controller.productCategory isEqualToString:GCProductCategoryHID];
+        }
+    }
+    return false;
 }
 
 bool isHidDeviceMFI(vendorIDType vendor,productIDType product)
@@ -276,9 +306,12 @@ bool isHidDeviceMFI(vendorIDType vendor,productIDType product)
               if (![controller.productCategory isEqualToString:GCProductCategoryMFi])
                   continue;
           }
+          // getVendroAndProductID() takes ownership of the +1 reference created here
+          // (it calls CFBridgingRelease on it), so it must not be released again.
+          // The previous extra CFBridgingRelease(ctr) over-released the controller
+          // on the macOS < 11 path.
           const void * ctr = static_cast<const void *>(CFBridgingRetain(controller));
           auto vpId = getVendroAndProductID(ctr);
-          CFBridgingRelease(ctr);
           if(vpId.first)
           {
              FSUSBJoystickDeviceManager::getUsageFromIdForElement(vpId.second,vendorID,productID);
@@ -307,21 +340,62 @@ void FSUSBMacOSXJoystickDeviceManager::gamepadWasAdded(void* inContext, IOReturn
     bool mfiController = true;
     BOOL mfiSupportController = NO;
 
-    if(@available(macOS 12, *)) {
+    // Diagnostics only (FREESTICK_DIAG=1): record which check produced the decision.
+    BOOL diagApiResult = NO;
+    BOOL diagIdentifierMatch = NO;
+    BOOL diagVidPidMatch = NO;
+    const char * diagPath = "none";
+    freestickDiag("HID gamepadWasAdded: vid=0x%04x pid=0x%04x physicalID=%s serial=%s uniqueID=%s",
+                  (unsigned)vendorID, (unsigned)productID,
+                  freestickDiagCString(( __bridge id)IOHIDDeviceGetProperty(device, CFSTR(kIOHIDPhysicalDeviceUniqueIDKey))),
+                  freestickDiagCString(serial),
+                  deviceUniqueID.empty() ? "(empty)" : deviceUniqueID.c_str());
+    freestickDiagLogGameControllers("HID gamepadWasAdded");
+
+    if(@available(macOS 13, *)) {
+        diagPath = "macOS13+: supportsHIDDevice (excluding generic HID profile), then identifier";
+         mfiSupportController = [GCController supportsHIDDevice:device];
+         diagApiResult = mfiSupportController;
+        // Altered: supportsHIDDevice: also returns YES once GameController has attached
+        // its generic HID profile (observed: F310 D mode, category "HID"). That profile
+        // is not a dedicated GameController layout, so native HID owns the device.
+        if(mfiSupportController && isGenericHIDGameController(nsDeviceUniqueID))
+        {
+            freestickDiag("HID ownership: GameController exposes this device only via its generic HID profile; keeping native HID");
+            mfiSupportController = NO;
+        }
+        else if(mfiSupportController == NO)
+        {
+           mfiSupportController = isHidDeviceMFI(nsDeviceUniqueID);
+           diagIdentifierMatch = mfiSupportController;
+        }
+    }
+    else if(@available(macOS 12, *)) {
+        diagPath = "macOS12: identifier only (MFi category filter applies)";
          mfiSupportController = isHidDeviceMFI(nsDeviceUniqueID);
+         diagIdentifierMatch = mfiSupportController;
     }
     else if(@available(macOS 11, *))
     {
+        diagPath = "macOS11: supportsHIDDevice, then identifier";
         mfiSupportController = [GCController supportsHIDDevice:device];
+        diagApiResult = mfiSupportController;
         if(mfiSupportController == NO)
         {
            mfiSupportController = isHidDeviceMFI(nsDeviceUniqueID);
+           diagIdentifierMatch = mfiSupportController;
         }
 
     } else if(@available(macOS 10.9, *))
     {
+        diagPath = "macOS<11: vendor/product match via hidServices";
         mfiSupportController = isHidDeviceMFI(vendorID,productID);
+        diagVidPidMatch = mfiSupportController;
     }
+
+    freestickDiag("HID ownership: path=[%s] supportsHIDDevice=%d identifierMatch=%d vidPidMatch=%d => owner=%s",
+                  diagPath, (int)diagApiResult, (int)diagIdentifierMatch, (int)diagVidPidMatch,
+                  mfiSupportController ? "GameController (HID skipped)" : "native HID");
 
     if(mfiSupportController == NO)
     {
@@ -329,9 +403,25 @@ void FSUSBMacOSXJoystickDeviceManager::gamepadWasAdded(void* inContext, IOReturn
         mfiController = false;
     }
 
-    if(deviceUniqueID != "")
+    // Altered: record only GameController-owned devices. FSMFIJoystickDeviceManager
+    // accepts a GameController only when it finds it here, so HID-owned devices
+    // (e.g. F310 D mode, which GameController also exposes with category "HID")
+    // stay on native HID instead of being handed over.
+    if(deviceUniqueID != "" && mfiSupportController)
     {
+        const bool newlyOwned = !getVendorAndProductFromUniqueID(deviceUniqueID).first;
         connectUniqueIDControllers(deviceUniqueID,FSUSBJoystickDeviceManager::createIdForElement(vendorID,productID));
+        // GameController may already have reported this controller and left it
+        // pending; ask it to look again. Only for new entries, so repeated HID
+        // callbacks for the same device do not queue repeated refreshes.
+        if(newlyOwned) requestGameControllerReconcile();
+    }
+    else if(mfiSupportController)
+    {
+        // Diagnostics: GameController claims this device but there is no unique ID to
+        // correlate it with, so FSMFIJoystickDeviceManager::addMFIDevice cannot match it.
+        freestickDiag("WARNING: GameController-owned HID device has no unique ID; MFI side cannot match it (vid=0x%04x pid=0x%04x)",
+                      (unsigned)vendorID, (unsigned)productID);
     }
 }
 
@@ -433,6 +523,7 @@ void FSUSBMacOSXJoystickDeviceManager::gamepadAction(void* inContext, IOReturn i
 void setupIOHDIManager(IOHIDManagerRef & hidManager,int device,void * thisptr )
 {
     hidManager = IOHIDManagerCreate( kCFAllocatorDefault, kIOHIDOptionsTypeNone);
+    if (!hidManager) throw std::runtime_error("IOHIDManagerCreate failed");
     CFStringRef keys[2];
     CFNumberRef values[2];
     CFDictionaryRef criterion;
@@ -448,7 +539,16 @@ void setupIOHDIManager(IOHIDManagerRef & hidManager,int device,void * thisptr )
     IOHIDManagerScheduleWithRunLoop(hidManager, CFRunLoopGetCurrent(), kCFRunLoopDefaultMode);
 
     //IOReturn tIOReturn =
-    IOHIDManagerOpen(hidManager, kIOHIDOptionsTypeNone);
+    IOReturn opened = IOHIDManagerOpen(hidManager, kIOHIDOptionsTypeNone);
+    if (opened != kIOReturnSuccess) {
+        IOHIDManagerUnscheduleFromRunLoop(hidManager, CFRunLoopGetCurrent(), kCFRunLoopDefaultMode);
+        CFRelease(hidManager); hidManager = nullptr;
+        CFRelease(criterion); CFRelease(values[0]); CFRelease(values[1]);
+        std::ostringstream message;
+        message << "IOHIDManagerOpen failed (0x" << std::hex << static_cast<uint32_t>(opened)
+                << "); check USB sandbox entitlement/device access";
+        throw std::runtime_error(message.str());
+    }
     IOHIDManagerRegisterInputValueCallback(hidManager,  FSUSBMacOSXJoystickDeviceManager::gamepadAction, thisptr);
     //IOHIDManagerRegisterInputReportCallback( hidManager,foo,thisptr);
     CFRelease(criterion);
@@ -460,37 +560,64 @@ void setupIOHDIManager(IOHIDManagerRef & hidManager,int device,void * thisptr )
 
 void FSUSBMacOSXJoystickDeviceManager::init()
 {
-    EE_INFO<<"Init Mac Joystick DeviceManager "<<std::endl;
-
+    // Altered: initialize once on the callback/run-loop owner.
+    if (![NSThread isMainThread]) {
+        EE_ERROR << "FreeStick IOHID init requires main thread; initialization skipped" << std::endl;
+        return;
+    }
+    if (hidManagerGamePad && hidManagerJoyStick) return;
     FSUSBJoystickDeviceManager::init();
-    setupIOHDIManager(hidManagerGamePad, kHIDUsage_GD_GamePad,this);
-    setupIOHDIManager(hidManagerJoyStick, kHIDUsage_GD_Joystick,this);
-
-
+    setupIOHDIManager(hidManagerGamePad, kHIDUsage_GD_GamePad, this);
+    setupIOHDIManager(hidManagerJoyStick, kHIDUsage_GD_Joystick, this);
+    update();
 }
 
 void FSUSBMacOSXJoystickDeviceManager::update()
 {
-    if(IOHIDDeviceToIDMap.begin() != IOHIDDeviceToIDMap.end())
-    {
-        //std::map<IOHIDDeviceRef,unsigned int>::iterator itr = IOHIDDeviceToIDMap.begin();
-        /*for(itr ; itr != IOHIDDeviceToIDMap.end() ; itr++ )
-         {
-           //numberOfDeviecType(itr->first,NULL,NULL,NULL);
-         }*/
+    if (![NSThread isMainThread]) {
+        EE_ERROR << "FreeStick IOHID update requires main thread; update skipped" << std::endl;
+        return;
+    }
+    // Reconcile preconnected/foreground HID devices. Matching callbacks and
+    // explicit scans share the existing duplicate-device guard.
+    for (IOHIDManagerRef hid : {hidManagerGamePad, hidManagerJoyStick}) {
+        if (!hid) continue;
+        CFSetRef devices = IOHIDManagerCopyDevices(hid);
+        freestickDiag("HID update(): %s manager reports %ld device(s) via IOHIDManagerCopyDevices",
+                      hid == hidManagerGamePad ? "gamepad" : "joystick",
+                      devices ? (long)CFSetGetCount(devices) : 0L);
+        if (!devices) continue;
+        std::vector<const void *> values(CFSetGetCount(devices));
+        CFSetGetValues(devices, values.data());
+        for (const void * value : values)
+            gamepadWasAdded(this, kIOReturnSuccess, nullptr, (IOHIDDeviceRef)value);
+        CFRelease(devices);
     }
 }
 
+
 FSUSBMacOSXJoystickDeviceManager::~FSUSBMacOSXJoystickDeviceManager()
 {
-    IOHIDManagerUnscheduleFromRunLoop(hidManagerGamePad, CFRunLoopGetCurrent(), kCFRunLoopDefaultMode);
-    IOHIDManagerUnscheduleFromRunLoop(hidManagerJoyStick, CFRunLoopGetCurrent(), kCFRunLoopDefaultMode);
-
-    IOReturn  retunValue = IOHIDManagerClose(hidManagerGamePad,0);
-    CFRelease(hidManagerGamePad);
-
-    retunValue = IOHIDManagerClose(hidManagerJoyStick,0);
-    CFRelease(hidManagerJoyStick);
+    // Altered: quiesce callbacks before base-class/device destruction. The
+    // creating/main run loop is the only supported owner for this backend.
+    auto close = [this]() {
+        for (const auto & entry : IOHIDDeviceToIDMap) {
+            const auto * device = static_cast<const FSUSBMacOSXJoystick *>(getDevice(entry.second));
+            if (device) dissconnectUniqueIDControllers(device->getPhysicalDeviceUniqueID());
+        }
+        for (IOHIDManagerRef hid : {hidManagerGamePad, hidManagerJoyStick}) {
+            if (!hid) continue;
+            IOHIDManagerRegisterDeviceMatchingCallback(hid, nullptr, nullptr);
+            IOHIDManagerRegisterDeviceRemovalCallback(hid, nullptr, nullptr);
+            IOHIDManagerRegisterInputValueCallback(hid, nullptr, nullptr);
+            IOHIDManagerUnscheduleFromRunLoop(hid, CFRunLoopGetMain(), kCFRunLoopDefaultMode);
+            IOHIDManagerClose(hid, kIOHIDOptionsTypeNone);
+            CFRelease(hid);
+        }
+        hidManagerGamePad = nullptr; hidManagerJoyStick = nullptr;
+    };
+    if ([NSThread isMainThread]) close();
+    else dispatch_sync(dispatch_get_main_queue(), ^{ close(); });
 }
 
 void FSUSBMacOSXJoystickDeviceManager::addDevice(IOHIDDeviceRef  device, const std::string & physicalDeviceUniqueID)

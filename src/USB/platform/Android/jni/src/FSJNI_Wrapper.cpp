@@ -38,6 +38,44 @@ const int  InputDevice_SOURCE_GAMEPAD = 0x00000401;
 const int  InputDevice_SOURCE_JOYSTICK = 0x01000010;
 const int  InputDevice_SOURCE_DPAD = 0x00000201;
 
+namespace
+{
+    // Altered (2026-12): callbacks are dispatched by index over the live lists.
+    // A listener deregistered during a dispatch is set to null and removed when
+    // the outermost dispatch ends, so dispatch never calls a removed listener,
+    // never locks and never allocates. All calls are on the Android main thread.
+    int dispatchDepth = 0;
+    bool needsCompaction = false;
+
+    void addListener(std::vector<IJNICallBack*> & listeners, IJNICallBack * listener)
+    {
+        if(listener != nullptr && std::find(listeners.begin(), listeners.end(), listener) == listeners.end())
+            listeners.push_back(listener);
+    }
+
+    void removeListener(std::vector<IJNICallBack*> & listeners, IJNICallBack * listener)
+    {
+        if(dispatchDepth == 0)
+        {
+            listeners.erase(std::remove(listeners.begin(), listeners.end(), listener), listeners.end());
+            return;
+        }
+        std::replace(listeners.begin(), listeners.end(), listener, static_cast<IJNICallBack*>(nullptr));
+        needsCompaction = true;
+    }
+
+    void endDispatch(std::vector<IJNICallBack*> & added, std::vector<IJNICallBack*> & removed, std::vector<IJNICallBack*> & updated)
+    {
+        if(--dispatchDepth > 0 || !needsCompaction)
+            return;
+        IJNICallBack * const none = nullptr;
+        added.erase(std::remove(added.begin(), added.end(), none), added.end());
+        removed.erase(std::remove(removed.begin(), removed.end(), none), removed.end());
+        updated.erase(std::remove(updated.begin(), updated.end(), none), updated.end());
+        needsCompaction = false;
+    }
+}
+
 
 JNIEXPORT void JNICALL Java_org_freestick_FreestickDeviceManager_updateJoystickConnectedStatus(JNIEnv *env, jobject thisObj )
 {
@@ -46,12 +84,44 @@ JNIEXPORT void JNICALL Java_org_freestick_FreestickDeviceManager_updateJoystickC
 	 JNIBridge::updateJoysticks(jvm);
 }
 
-JNIEXPORT bool JNICALL Java_org_freestick_FreestickDeviceManager_gamepadDeviceUpdate(JNIEnv *env, jobject thisObj,jint deviceid,jint code,jint type,jfloat value,jint min,jint max)
+JNIEXPORT jboolean JNICALL Java_org_freestick_FreestickDeviceManager_gamepadDeviceUpdate(JNIEnv *env, jobject thisObj,jint deviceid,jint code,jint type,jfloat value,jint min,jint max)
 {
     FS_LOGI("JNI gamepadDeviceUpdate %i %i %f %i,%i",code,type,value,min,max);
 
 
-    return JNIBridge::updateValue(deviceid, code,static_cast<JNICallBackType> (type), value,min,max);
+    return JNIBridge::updateValue(deviceid, code,static_cast<JNICallBackType> (type), value,min,max) ? JNI_TRUE : JNI_FALSE;
+}
+
+// Altered (2026-12): FreestickDeviceManager.java reads the controller's name,
+// IDs, keys and axis ranges and passes them here; axisRanges holds
+// (axis, min, max) triples.
+JNIEXPORT void JNICALL Java_org_freestick_FreestickDeviceManager_gamepadWasAddedWithInfo(JNIEnv *env, jobject thisObj,jint HID_ID,jstring name,jint vendorID,jint productID,jintArray keyCodes,jfloatArray axisRanges)
+{
+    FSAndroidDeviceInfo info;
+    if(name != nullptr)
+    {
+        const char * str = env->GetStringUTFChars(name, NULL);
+        if(str != nullptr)
+        {
+            info.name = str;
+            env->ReleaseStringUTFChars(name, str);
+        }
+    }
+    info.vendorID = vendorID;
+    info.productID = productID;
+    if(keyCodes != nullptr)
+    {
+        info.keyCodes.resize(static_cast<size_t>(env->GetArrayLength(keyCodes)));
+        env->GetIntArrayRegion(keyCodes, 0, static_cast<jsize>(info.keyCodes.size()), info.keyCodes.data());
+    }
+    if(axisRanges != nullptr)
+    {
+        std::vector<jfloat> ranges(static_cast<size_t>(env->GetArrayLength(axisRanges)));
+        env->GetFloatArrayRegion(axisRanges, 0, static_cast<jsize>(ranges.size()), ranges.data());
+        for(size_t i = 0; i + 2 < ranges.size(); i += 3)
+            info.axes.push_back(FSAndroidAxisRange{static_cast<int>(ranges[i]), ranges[i + 1], ranges[i + 2]});
+    }
+    JNIBridge::deviceAdded(HID_ID, info);
 }
 
 JNIEXPORT void JNICALL Java_org_freestick_FreestickDeviceManager_gamepadWasAdded(JNIEnv *env, jobject thisObj,jint HID_ID)
@@ -76,11 +146,16 @@ JNIEXPORT void JNICALL Java_org_freestick_FreestickDeviceManager_gamepadWasRemov
 bool JNIBridge::updateValue(int deviceid,int code,JNICallBackType type,float value,int min,int max)
 {
     bool returnValue = false;
-    for(std::vector<IJNICallBack*>::iterator itr = _deviceUpdateCallback.begin();itr != _deviceUpdateCallback.end();++itr)
+    ++dispatchDepth;
+    for(size_t i = 0; i < _deviceUpdateCallback.size(); ++i)
     {
-        returnValue = returnValue || (*itr)->gamepadWasUpdatedFromJINBridge(deviceid, code, type, value,min,max);
-
+        // Altered (2026-12): every listener gets the event; `returnValue ||`
+        // used to skip the rest once one had handled it.
+        IJNICallBack * listener = _deviceUpdateCallback[i];
+        if(listener != nullptr && listener->gamepadWasUpdatedFromJINBridge(deviceid, code, type, value,min,max))
+            returnValue = true;
     }
+    endDispatch(_deviceAddedCallback, _deviceRemovedCallback, _deviceUpdateCallback);
     return returnValue;
 }
 void JNIBridge::update(int hidDeviceID, UpdateType type)
@@ -90,44 +165,73 @@ void JNIBridge::update(int hidDeviceID, UpdateType type)
 
 void JNIBridge::update(int hidDeviceID, UpdateType type, JavaVM * jvm)
 {
-    int t=hidDeviceID;
+    ++dispatchDepth;
     switch(type)
     { 
     case UpdateType::addedDevice: //  addedDevice = 0
-        for(std::vector<IJNICallBack*>::iterator itr = _deviceAddedCallback.begin();itr != _deviceAddedCallback.end();++itr)
+        for(size_t i = 0; i < _deviceAddedCallback.size(); ++i)
         {
             FS_LOGI("Call back from bridge added device");
-            (*itr)->gamepadWasAddedFromJINBridge(hidDeviceID,jvm);
+            if(_deviceAddedCallback[i] != nullptr)
+                _deviceAddedCallback[i]->gamepadWasAddedFromJINBridge(hidDeviceID,jvm);
         }
         //run through the _devieAddedCallback map cand call the correct function
         break;
     case UpdateType::removedDevice: // removedDevice = 1
-        for(std::vector<IJNICallBack*>::iterator itr = _deviceRemovedCallback.begin();itr != _deviceRemovedCallback.end();++itr)
+        for(size_t i = 0; i < _deviceRemovedCallback.size(); ++i)
         {
             FS_LOGI("Call back from bridge for device remove");
-            (*itr)->gamepadWasRemovedFromJINBridge(hidDeviceID);
+            if(_deviceRemovedCallback[i] != nullptr)
+                _deviceRemovedCallback[i]->gamepadWasRemovedFromJINBridge(hidDeviceID);
         }
         break;
 
     }
+    endDispatch(_deviceAddedCallback, _deviceRemovedCallback, _deviceUpdateCallback);
+}
+
+void JNIBridge::deviceAdded(int hidDeviceID, const FSAndroidDeviceInfo & info)
+{
+    ++dispatchDepth;
+    for(size_t i = 0; i < _deviceAddedCallback.size(); ++i)
+    {
+        if(_deviceAddedCallback[i] != nullptr)
+            _deviceAddedCallback[i]->gamepadWasAddedWithInfoFromJINBridge(hidDeviceID,info);
+    }
+    endDispatch(_deviceAddedCallback, _deviceRemovedCallback, _deviceUpdateCallback);
 }
 
 void JNIBridge::registerDeviceWasAdded(IJNICallBack *listener)
 {
     FS_LOGI("Registed for device added");
 
-    _deviceAddedCallback.push_back(listener);
+    addListener(_deviceAddedCallback, listener);
 }
 
 void JNIBridge::registerDeviceWasRemoved(IJNICallBack *listener)
 {
     FS_LOGI("Registed for device remove");
-    _deviceRemovedCallback.push_back(listener);
+    addListener(_deviceRemovedCallback, listener);
 }
 
 void JNIBridge::registerDeviceWasUpdated(IJNICallBack * listener)
 {
-    _deviceUpdateCallback.push_back(listener);
+    addListener(_deviceUpdateCallback, listener);
+}
+
+void JNIBridge::deregisterDeviceWasAdded(IJNICallBack * listener)
+{
+    removeListener(_deviceAddedCallback, listener);
+}
+
+void JNIBridge::deregisterDeviceWasRemoved(IJNICallBack * listener)
+{
+    removeListener(_deviceRemovedCallback, listener);
+}
+
+void JNIBridge::deregisterDeviceWasUpdated(IJNICallBack * listener)
+{
+    removeListener(_deviceUpdateCallback, listener);
 }
 
 void  JNIBridge::updateJoysticks(JavaVM * jvm)
@@ -241,12 +345,17 @@ void  JNIBridge::updateJoysticks(JavaVM * jvm)
             env->DeleteLocalRef(deviceInstanceClass);
             env->DeleteLocalRef(currentInputDevice);
         }
-        FS_LOGI("currentAttachedJoysticks size %i ",currentAttachedJoysticks.size());
+    }
+    // Altered (2026-12): report additions once after the scan. This block was
+    // inside the per-device loop, so earlier devices were reported again for
+    // every later device.
+    {
+        FS_LOGI("currentAttachedJoysticks size %zu ",currentAttachedJoysticks.size());
         for(std::vector<jint>::iterator itr = currentAttachedJoysticks.begin(); itr != currentAttachedJoysticks.end();++itr)
         {
             JNIBridge::update(*itr,UpdateType::removedDevice,jvm);
         }
-        FS_LOGI("foundJoysticks size %i ",foundJoysticks.size());
+        FS_LOGI("foundJoysticks size %zu ",foundJoysticks.size());
 
         for(std::vector<jint>::iterator itr = foundJoysticks.begin(); itr != foundJoysticks.end();++itr)
         {

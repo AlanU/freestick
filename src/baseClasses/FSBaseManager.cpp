@@ -256,7 +256,7 @@ void FSBaseManager::updateEvent(FSBaseEvent & event)
     }
 
 
-    auto rangedItrDevice = _joystickDeviceInputListeners[(static_cast<FSDeviceInputEvent *>(&event))->getDeviceID()].equal_range(event.getEventType());
+    auto rangedItrDevice = _joystickDeviceInputListeners[event.getDeviceID()] /* Altered: connection events are base events, not input events. */.equal_range(event.getEventType());
     while (rangedItrDevice.first != rangedItrDevice.second)
     {
         ListenerToCall = rangedItrDevice.first->second;

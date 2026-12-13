@@ -37,6 +37,8 @@ typedef int mfiID;
         FSMFIJoystickDeviceManager();
         virtual ~FSMFIJoystickDeviceManager();
         virtual void init( );
+        // Altered: implement inherited update for owner-thread reconciliation.
+        void update() override;
         const FSUSBJoystick * getUSBJoystickDevice(idNumber deviceID){return static_cast<const FSUSBJoystick *>(FSUSBDeviceManager::getDevice(deviceID));}
         virtual FSUSBElementInfoMap  lookUpDeviceInputFromUSBID( vendorIDType vendorUSBID, productIDType productUSBID , unsigned int controlID,minMaxNumber min,minMaxNumber max,int value,bool forceAnalogLookup = false);
         virtual bool doesDeviceHaveDeviceInput(idNumber deviceID,FSDeviceInput inputToLookFor);

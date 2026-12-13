@@ -31,7 +31,6 @@ and must not be misrepresented as being the original software.
 #include <android/log.h>
 #include <android/input.h>
 #include <android/keycodes.h>
-#include <stack>
 #include "USB/platform/Android/jni/src/FSAndroidJoystick.h"
 using namespace freestick;
 #define ANDROID_AXIS_X 0
@@ -61,9 +60,14 @@ void FSHIDAndroidJoysickDeviceManager::addAndroidMapping(unsigned int androidEve
     }
 }
 
+// Altered (2026-12): stop JNI callbacks from reaching this manager once it is
+// destroyed. Previously the bridge kept the raw pointer forever, so input after
+// a Flutter engine restart or a second init could call a deleted manager.
 FSHIDAndroidJoysickDeviceManager::~FSHIDAndroidJoysickDeviceManager()
 {
-
+    JNIBridge::deregisterDeviceWasAdded(this);
+    JNIBridge::deregisterDeviceWasRemoved(this);
+    JNIBridge::deregisterDeviceWasUpdated(this);
 }
 
 
@@ -117,59 +121,68 @@ void FSHIDAndroidJoysickDeviceManager::init(JavaVM * jvm)
 
 void FSHIDAndroidJoysickDeviceManager::init( )
 {
-    FSUSBDeviceManager::init();
+    if(!_initialized)
+    {
+        FSUSBDeviceManager::init();
+        _initialized = true;
+    }
 
     JNIBridge::registerDeviceWasAdded(this);
     JNIBridge::registerDeviceWasRemoved(this);
     JNIBridge::registerDeviceWasUpdated(this);
 }
 
+// Altered (2026-12):
+// - Key events: Java passes the KeyEvent action (ACTION_DOWN = 0, ACTION_UP = 1)
+//   as the value. That value was forwarded unchanged, so a pressed button
+//   reported -1 and a released one +1. It now reports 1 when pressed and 0
+//   when released, in the 0..1 range, like other FreeStick buttons.
+// - Events carry the element ID of the key or axis (see FSAndroidJoystick), so
+//   they match the device's element table.
+// - Hat (D-pad) state is per device and tracks the held direction; see updateHat.
 bool FSHIDAndroidJoysickDeviceManager::gamepadWasUpdatedFromJINBridge(int deviceid,int code,JNICallBackType type,float value,minMaxNumber min,minMaxNumber max)
 {
-    static std::stack<FSDeviceInput> lastDpadDownX;
-    static std::stack<FSDeviceInput> lastDpadDownY;
-    std::map<unsigned int,FSDeviceInput > * _androidUsageMapToInputEvent;
     FS_LOGI("From C++ GamePad was updated with type %u",type);
 
-    if(_androidIDToIDMap.find(deviceid) == _androidIDToIDMap.end())
+    std::map<int,elementID>::const_iterator device = _androidIDToIDMap.find(deviceid);
+    if(device == _androidIDToIDMap.end())
     {
         FS_LOGI("Could not find device %i",deviceid);
         return false;
     }
+    const idNumber joystickID = device->second;
 
-    if(type == MotionEvent)
+    if(type == MotionEvent && (code == ANDROID_AXIS_HAT_X || code == ANDROID_AXIS_HAT_Y))
     {
-        _androidUsageMapToInputEvent = & _androidAxisnUsageMapToInputEvent;
-    }
-    else
-    {
-        _androidUsageMapToInputEvent = & _androidButtonUsageMapToInputEvent;
+        return updateHat(deviceid,code,value,min,max);
     }
 
+    std::map<unsigned int,FSDeviceInput > & usageMap = (type == MotionEvent) ? _androidAxisnUsageMapToInputEvent : _androidButtonUsageMapToInputEvent;
+    std::map<unsigned int,FSDeviceInput >::const_iterator mapping = usageMap.find(code);
+    if(mapping == usageMap.end() || mapping->second == Unknown)
+    {
+        FS_LOGI("Unknown input type for %i ",code);
+        return false;
+    }
+    const FSDeviceInput inputType = mapping->second;
     FS_LOGI("device %i with code %i min %i max %i with value %f",deviceid,code,min,max,value);
-    FSEventAction eventAction = FSInputRest;
-    FSDeviceInput inputType = Unknown;
-    bool isDigital = (max == 1 && min == 0) ? true : false;
-    FreeStickEventType eventType;
 
-
-    if(isDigital)
+    if(type == KeyEvent)
     {
-        eventType = FS_BUTTON_EVENT;
-        if(value == 0)   //down in android
-        {  eventAction = FSInputPressed; }
-    }
-    else
-    {
-        eventType = FS_AXIS_EVENT;
-    }
-
-
-    if(_androidUsageMapToInputEvent->find(code) != _androidUsageMapToInputEvent->end())
-    {
-        inputType = (*_androidUsageMapToInputEvent)[code];
+        const bool pressed = (value == 0);   // KeyEvent.ACTION_DOWN
+        inputOnDeviceChanged(FS_BUTTON_EVENT,
+                             pressed ? FSInputPressed : FSInputRest,
+                             inputType,
+                             joystickID,
+                             FSAndroidJoystick::keyElementID(code),
+                             pressed ? 1 : 0,
+                             0,
+                             0,
+                             1);
+        return true;
     }
 
+    FreeStickEventType eventType = FS_AXIS_EVENT;
     if (inputType == Trigger1 || inputType == Trigger2)
     {
         eventType = FS_TRIGGER_EVENT;
@@ -177,72 +190,84 @@ bool FSHIDAndroidJoysickDeviceManager::gamepadWasUpdatedFromJINBridge(int device
         //float newNormilzedValue = (value/(float)min);
         value = (value) * 2.0f-1.0f;
     }
-    if(code == ANDROID_AXIS_HAT_X || code == ANDROID_AXIS_HAT_Y)
-    {
-         std::stack<FSDeviceInput> * lastDpadDown = &lastDpadDownY;
-        if(code ==ANDROID_AXIS_HAT_X)
-            lastDpadDown = &lastDpadDownX;
+    FS_LOGI("inputOnDeviceChangedWithNormilzedValues %f ",value);
+    inputOnDeviceChangedWithNormilzedValues(eventType,FSInputChanged,inputType,joystickID,FSAndroidJoystick::motionElementID(code),value,0);
+    return true;
+}
 
-        eventType = FS_BUTTON_EVENT;
+// Altered (2026-12): the D-pad as a hat axis. Each axis holds at most one
+// direction per device. A new direction first releases the held one (left to
+// right without passing through 0 used to leave left pressed), and a repeated
+// value is ignored (every stick movement re-sends the hat value, which used to
+// push the same direction again). Releasing reports 0 and pressing 1, in the
+// 0..1 range used for D-pad keys.
+bool FSHIDAndroidJoysickDeviceManager::updateHat(int deviceid,int code,float value,minMaxNumber min,minMaxNumber max)
+{
+    const idNumber joystickID = _androidIDToIDMap[deviceid];
+    const idNumber elementID = FSAndroidJoystick::motionElementID(code);
+    HatState & state = _hatState[deviceid];
+    FSDeviceInput & held = (code == ANDROID_AXIS_HAT_X) ? state.x : state.y;
+    FSDeviceInput direction = Unknown;
+    if(value > 0.5f)
+        direction = (code == ANDROID_AXIS_HAT_X) ? DPadRight : DPadDown;
+    else if(value < -0.5f)
+        direction = (code == ANDROID_AXIS_HAT_X) ? DPadLeft : DPadUp;
 
-        eventAction = FSInputPressed;
-        isDigital = true;
-        if(value == 0)
-        {
-            while(!lastDpadDown->empty())
-            {
-                FSDeviceInput lastInput = lastDpadDown->top();
-                lastDpadDown->pop();
-                inputOnDeviceChanged(FS_BUTTON_EVENT,FSInputRest,lastInput,_androidIDToIDMap[deviceid],code,value,0,min,max);
-            }
-            FS_LOGI("returning from last button press");
-
-            return true;
-        }
-        else
-        {
-            switch(code)
-            {
-            case ANDROID_AXIS_HAT_X:
-                inputType =  value>0 ? DPadRight : DPadLeft;
-                lastDpadDownX.push(inputType);
-                break;
-            case ANDROID_AXIS_HAT_Y:
-                inputType =  value>0 ? DPadDown : DPadUp;
-                lastDpadDownY.push(inputType);
-                break;
-            }
-
-            value = 1;
-    }
-
-    }
-    if(inputType == Unknown)
-    {
-        FS_LOGI("Unknown input type for %i ",code);
-        return false;
-    }
-    else
-    {
-        FS_LOGI("know input type for %i is %i",code,inputType);
-        if(isDigital)
-        {
-            FS_LOGI("inputOnDeviceChanged %f ",value);
-
-            inputOnDeviceChanged(eventType,eventAction,inputType,_androidIDToIDMap[deviceid],code,value,0,min,max);
-            FS_LOGI("inputOnDeviceChanged returned %f ",value);
-
-        }
-        else
-        {
-            FS_LOGI("inputOnDeviceChangedWithNormilzedValues %f ",value);
-
-            inputOnDeviceChangedWithNormilzedValues(eventType,eventAction,inputType,_androidIDToIDMap[deviceid],code,value,0);
-
-        }
+    if(direction == held)
         return true;
+    if(held != Unknown)
+    {
+        const FSDeviceInput released = held;
+        held = Unknown;
+        inputOnDeviceChanged(FS_BUTTON_EVENT,FSInputRest,released,joystickID,elementID,0,1,0,1);
     }
+    if(direction != Unknown)
+    {
+        held = direction;
+        inputOnDeviceChanged(FS_BUTTON_EVENT,FSInputPressed,direction,joystickID,elementID,1,0,0,1);
+    }
+    return true;
+}
 
+// Altered (2026-12): the FreeStick input an Android element maps to. Hat
+// elements map to the negative direction for negative values and to the
+// positive direction otherwise.
+FSDeviceInput FSHIDAndroidJoysickDeviceManager::inputForElement(idNumber elementID, float value) const
+{
+    const int code = FSAndroidJoystick::androidCodeForElementID(elementID);
+    if(FSAndroidJoystick::isMotionElementID(elementID))
+    {
+        if(code == ANDROID_AXIS_HAT_X)
+            return value < 0 ? DPadLeft : DPadRight;
+        if(code == ANDROID_AXIS_HAT_Y)
+            return value < 0 ? DPadUp : DPadDown;
+        std::map<unsigned int,FSDeviceInput >::const_iterator mapping = _androidAxisnUsageMapToInputEvent.find(code);
+        return mapping == _androidAxisnUsageMapToInputEvent.end() ? Unknown : mapping->second;
+    }
+    std::map<unsigned int,FSDeviceInput >::const_iterator mapping = _androidButtonUsageMapToInputEvent.find(code);
+    return mapping == _androidButtonUsageMapToInputEvent.end() ? Unknown : mapping->second;
+}
+
+bool FSHIDAndroidJoysickDeviceManager::doesDeviceHaveDeviceInput(idNumber deviceID,FSDeviceInput inputToLookFor)
+{
+    const FSBaseDevice * device = getDevice(deviceID);
+    if(device == NULL || device->getClassType() != FSAndroidJoystickType)
+        return FSUSBJoystickDeviceManager::doesDeviceHaveDeviceInput(deviceID,inputToLookFor);
+    const FSAndroidJoystick * joystick = static_cast<const FSAndroidJoystick *>(device);
+    for(idNumber elementID : joystick->getElementIds())
+    {
+        if(inputForElement(elementID, -1) == inputToLookFor || inputForElement(elementID, 1) == inputToLookFor)
+            return true;
+    }
+    return false;
+}
+
+FSUSBElementInfoMap FSHIDAndroidJoysickDeviceManager::lookUpDeviceInputFromID(idNumber deviceID, idNumber controlID, minMaxNumber min, minMaxNumber max,physicalValueNumber value)
+{
+    const FSBaseDevice * device = getDevice(deviceID);
+    if(device == NULL || device->getClassType() != FSAndroidJoystickType)
+        return FSUSBJoystickDeviceManager::lookUpDeviceInputFromID(deviceID,controlID,min,max,value);
+    return FSUSBElementInfoMap(min,max,inputForElement(controlID,static_cast<float>(value)),FSInputChanged);
 }
 
 
@@ -257,7 +282,44 @@ void FSHIDAndroidJoysickDeviceManager::gamepadWasAddedFromJINBridge(int deviceID
     }
 }
 
-void FSHIDAndroidJoysickDeviceManager::gamepadWasRemovedFromJINBridge(int deviceID)\
+// Altered (2026-12): adds a controller from what FreestickDeviceManager.java
+// read from InputDevice: IDs, name, keys and axis ranges become the device's
+// counts and element table. (The path above leaves IDs at -1, counts at 0 and
+// the element table empty.)
+void FSHIDAndroidJoysickDeviceManager::gamepadWasAddedWithInfoFromJINBridge(int deviceID,const FSAndroidDeviceInfo & info)
+{
+    FS_LOGI("From C++ GamePad was added with info");
+    if(_androidIDToIDMap.find(deviceID) != _androidIDToIDMap.end())
+        return;
+
+    unsigned int buttons = 0;
+    bool hasDigitalStick = false;
+    for(int keyCode : info.keyCodes)
+    {
+        const FSDeviceInput input = inputForElement(FSAndroidJoystick::keyElementID(keyCode), 0);
+        if(input == DPadUp || input == DPadDown || input == DPadLeft || input == DPadRight)
+            hasDigitalStick = true;
+        else
+            ++buttons;
+    }
+    bool x = false, y = false, z = false, rz = false;
+    for(const FSAndroidAxisRange & range : info.axes)
+    {
+        x = x || range.axis == ANDROID_AXIS_X;
+        y = y || range.axis == ANDROID_AXIS_Y;
+        z = z || range.axis == ANDROID_AXIS_Z;
+        rz = rz || range.axis == ANDROID_AXIS_RZ;
+        hasDigitalStick = hasDigitalStick || range.axis == ANDROID_AXIS_HAT_X || range.axis == ANDROID_AXIS_HAT_Y;
+    }
+    const unsigned int analogSticks = (x && y ? 1 : 0) + (z && rz ? 1 : 0);
+
+    elementID newdeviceID = this->getNextID();
+    _androidIDToIDMap[deviceID] = newdeviceID;
+    _hatState.erase(deviceID);
+    this->addDevice(new FSAndroidJoystick(deviceID,newdeviceID,info,buttons,analogSticks,hasDigitalStick ? 1 : 0));
+}
+
+void FSHIDAndroidJoysickDeviceManager::gamepadWasRemovedFromJINBridge(int deviceID)
 {
       FS_LOGI("From C++ GamePad trying to remove %i",deviceID);
      FSBaseDevice * device = NULL;
@@ -265,12 +327,13 @@ void FSHIDAndroidJoysickDeviceManager::gamepadWasRemovedFromJINBridge(int device
     {
         FS_LOGI("From C++ GamePad was found and is going to be removed ");
         device = (FSBaseDevice *)this->getDevice(_androidIDToIDMap[deviceID]);
+        _androidIDToIDMap.erase(deviceID);
+        _hatState.erase(deviceID);
         if(device != NULL)
         {
             FS_LOGI("From C++ GamePad is going to be removed ");
             this->removeDevice(device);
         }
-        _androidIDToIDMap.erase(deviceID);
     }
 
 }
@@ -279,5 +342,3 @@ void FSHIDAndroidJoysickDeviceManager::update()
 {
     //JNIBridge::updateJoysticks(_jvm);
 }
-
-

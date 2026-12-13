@@ -139,7 +139,9 @@ if (@available(macOS 11.0, *))
 }
     addMFIElements();
     controller = nullptr;
-    _vendorIDFriendlyName = [[gccontroller vendorName] UTF8String];
+    // Altered: platform names are optional; constructing std::string(nullptr) is invalid.
+    const char * vendorName = [[gccontroller vendorName] UTF8String];
+    _vendorIDFriendlyName = vendorName ? vendorName : "";
     #if TARGET_OS_IPHONE
     if (@available(iOS 13.0, *) )
     #elif TARGET_OS_TV
@@ -148,7 +150,8 @@ if (@available(macOS 11.0, *))
     if (@available(macOS 10.15, *))
     #endif
     {
-        _productIDFriendlyName = [[gccontroller productCategory]UTF8String];
+        const char * category = [[gccontroller productCategory] UTF8String];
+        _productIDFriendlyName = category ? category : "";
     }
     _friendlyName = _vendorIDFriendlyName + " "+ _productIDFriendlyName;
    // _friendlyName = [[gccontroller vendorName] UTF8String];
@@ -220,6 +223,8 @@ void FSMFIJoystick::addElement(unsigned int buttonID,minMaxNumber min,minMaxNumb
 }
 
 void FSMFIJoystick::createEngine(const void * contollerToCreateEngine){
+    // Altered: consume the caller's retained argument on every path.
+    GCController * controller = static_cast<GCController*>(CFBridgingRelease(contollerToCreateEngine));
     #if TARGET_OS_IPHONE
     if (@available(iOS 13, *) )
     #elif TARGET_OS_TV
@@ -230,7 +235,6 @@ void FSMFIJoystick::createEngine(const void * contollerToCreateEngine){
     {
         if(hapticEngineWrapper == nullptr && getForceFeedbackSupport())
         {
-            GCController * controller = static_cast<GCController*>(CFBridgingRelease(contollerToCreateEngine));
             CHHapticEngine * engine = [controller.haptics createEngineWithLocality:GCHapticsLocalityDefault];
             hapticEngineWrapper = new EngineWrapper(engine);
         }

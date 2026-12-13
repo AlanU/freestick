@@ -36,7 +36,36 @@ and must not be misrepresented as being the original software.
 #define FS_LOGW(...)
 #endif
 #include <jni.h>
+#include <cmath>
 using namespace freestick;
+
+FSAndroidJoystick::FSAndroidJoystick(int androidDeviceID,
+                                    idNumber joyStickID,
+                                    const FSAndroidDeviceInfo & info,
+                                    unsigned int numberOfButtons,
+                                    unsigned int numberOfAnlogSticks,
+                                    unsigned int numberOfDigitalSticks):FSUSBJoystick(joyStickID,
+                                                                                numberOfButtons,
+                                                                                numberOfAnlogSticks,
+                                                                                numberOfDigitalSticks,
+                                                                                false,
+                                                                                static_cast<vendorIDType>(info.vendorID),
+                                                                                static_cast<productIDType>(info.productID))
+{
+    _androidDeviceID = androidDeviceID;
+    _productIDFriendlyName = info.name;
+    _friendlyName = info.name;
+    for(int keyCode : info.keyCodes)
+        addElement(keyElementID(keyCode), 0, 1);
+    for(const FSAndroidAxisRange & range : info.axes)
+        addElement(motionElementID(range.axis), static_cast<minMaxNumber>(std::lround(range.min)), static_cast<minMaxNumber>(std::lround(range.max)));
+}
+
+void FSAndroidJoystick::addElement(idNumber id, minMaxNumber min, minMaxNumber max)
+{
+    FSUSBJoyStickInputElement newElement(id, getJoystickID(), min, max, _vendorID, _productID, nullptr, 0, ++_elementCount);
+    addInputElement(newElement);
+}
 
 FSAndroidJoystick::FSAndroidJoystick(int androidDeviceID,
                                     idNumber joyStickID,

@@ -98,7 +98,7 @@ int main(int argc, char *argv[])
     std::atomic<bool> running(true);
     std::thread inputThread([&running]() {
         char command;
-        while(std::cin.get(command) && command != 'q' && command != 'Q') {}
+         while(std::cin.get(command) && command != 'q' && command != 'Q') {}
         running = false;
     });
     while(running)

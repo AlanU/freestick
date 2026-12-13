@@ -39,20 +39,42 @@ namespace freestick
         FSHIDAndroidJoysickDeviceManager();
         ~FSHIDAndroidJoysickDeviceManager() override;
         void init(JavaVM * jvm);
-        virtual void init();
-        virtual void gamepadWasAddedFromJINBridge(int hid_id,JavaVM * jvm);
-        virtual void gamepadWasRemovedFromJINBridge(int hid_id);
-        virtual bool gamepadWasUpdatedFromJINBridge(int deviceid,int code,JNICallBackType type,float value,minMaxNumber min,minMaxNumber max);
+        void init() override;
+        void gamepadWasAddedFromJINBridge(int hid_id,JavaVM * jvm) override;
+        void gamepadWasAddedWithInfoFromJINBridge(int hid_id,const FSAndroidDeviceInfo & info) override;
+        void gamepadWasRemovedFromJINBridge(int hid_id) override;
+        bool gamepadWasUpdatedFromJINBridge(int deviceid,int code,JNICallBackType type,float value,minMaxNumber min,minMaxNumber max) override;
         void addAndroidMapping(unsigned int androidEventType,FSDeviceInput deviceInput);
         void update();
+        // Altered (2026-12): answer from the Android key/axis maps and the
+        // device's reported keys and axes instead of the USB vendor/product
+        // maps, which never contain Android devices.
+        bool doesDeviceHaveDeviceInput(idNumber deviceID,FSDeviceInput inputToLookFor) override;
+        FSUSBElementInfoMap lookUpDeviceInputFromID(idNumber deviceID, idNumber controlID, minMaxNumber min, minMaxNumber max,physicalValueNumber value) override;
     private:
+        // Altered (2026-12): the D-pad direction currently held on each hat
+        // axis, per Android device. Previously two static stacks were shared
+        // by every device and every manager.
+        struct HatState
+        {
+            FSDeviceInput x = Unknown;
+            FSDeviceInput y = Unknown;
+        };
+        std::map<int,HatState> _hatState;
+        bool updateHat(int deviceid,int code,float value,minMaxNumber min,minMaxNumber max);
+        FSDeviceInput inputForElement(idNumber elementID, float value) const;
+
         std::map<int,elementID> _androidIDToIDMap;
         //Requires two maps since motion events and key events defines collide
         std::map<unsigned int,FSDeviceInput > _androidButtonUsageMapToInputEvent;//KeyEvents
         std::map<unsigned int,FSDeviceInput > _androidAxisnUsageMapToInputEvent;//MotionEvents
 
-        JNIEnv *_jniEvn ;
-        JavaVM * _jvm;
+        JNIEnv *_jniEvn = nullptr;
+        JavaVM * _jvm = nullptr;
+        // Altered (2026-12): init runs the base initialization once. A second
+        // base init cleared the device table while the Android ID map still
+        // held those devices, so they could never be added again.
+        bool _initialized = false;
 
 
     };
