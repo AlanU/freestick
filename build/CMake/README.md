@@ -5,7 +5,7 @@
 The FreeStick repository's `.github/workflows/cmake-packages.yml` builds Release
 ZIPs on pull requests, pushes to `master`, `v*` tags, and manual **Run workflow**
 requests. Commit the workflow and CMake files to the **FreeStick repository**;
-GitHub does not execute workflows inside a submodule of Gamepad Inspector.
+GitHub does not execute workflows of a repository included as a submodule.
 
 The matrix produces universal macOS, Windows x64, Linux x64, four Android ABIs,
 iOS arm64 device, and universal iOS simulator packages. Each job uploads an

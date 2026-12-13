@@ -61,8 +61,9 @@ void FSHIDAndroidJoysickDeviceManager::addAndroidMapping(unsigned int androidEve
 }
 
 // Altered (2026-12): stop JNI callbacks from reaching this manager once it is
-// destroyed. Previously the bridge kept the raw pointer forever, so input after
-// a Flutter engine restart or a second init could call a deleted manager.
+// destroyed. Previously JNIBridge kept the raw pointer forever, so input after
+// the host recreated the manager or called init twice could reach a deleted
+// manager.
 FSHIDAndroidJoysickDeviceManager::~FSHIDAndroidJoysickDeviceManager()
 {
     JNIBridge::deregisterDeviceWasAdded(this);

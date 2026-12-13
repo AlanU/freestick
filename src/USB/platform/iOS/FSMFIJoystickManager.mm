@@ -10,7 +10,8 @@
 #import <Foundation/Foundation.h>
 using namespace freestick;
 
-// Altered for M3AB: main-owner lifetime guards; no manager is permanently retained.
+// Altered: GameController callbacks reach a manager only while it is alive on
+// its owning (main) thread; no manager is permanently retained.
 #include <map>
 #include <memory>
 #include "common/FreeStickLog.h"
@@ -52,7 +53,7 @@ void clearMFIHandlers(GCController * controller) {
     }
     if (@available(macOS 11, iOS 14, tvOS 14, *)) {
         gamepad.buttonHome.valueChangedHandler = nil;
-        // FS29: give Home back to the system.
+        // Give the Home button back to the system.
         gamepad.buttonHome.preferredSystemGestureState = GCSystemGestureStateEnabled;
     }
 }
@@ -229,7 +230,7 @@ void FSMFIJoystickDeviceManager::addMFIDevice(const void * device)
     if (!controller || !controller.extendedGamepad) return;
     const void * controllerKey = (__bridge const void *)controller;
 #if TARGET_OS_OSX
-    // Preserve the owner's disabled legacy category filter; it is not routing policy.
+    // The legacy MFi category filter is intentionally disabled.
     if (@available(macOS 12.0, *))
     {
         //if (![controller.productCategory isEqualToString:GCProductCategoryMFi])
@@ -461,7 +462,7 @@ void FSMFIJoystickDeviceManager::connectControlesToController(const void * conto
             {
                 if([controller extendedGamepad].buttonHome != nil)
                 {
-                    // FS29: ask the system to pass Home to the app instead of
+                    // Ask the system to pass the Home button to the app instead of
                     // handling it (it may still keep it on some systems).
                     [controller extendedGamepad].buttonHome.preferredSystemGestureState = GCSystemGestureStateDisabled;
                     [controller extendedGamepad].buttonHome.valueChangedHandler = ^(GCControllerButtonInput * /*button*/,float value, BOOL pressed)

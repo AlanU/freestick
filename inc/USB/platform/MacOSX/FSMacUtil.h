@@ -20,7 +20,7 @@ void requestGameControllerReconcile();
 
 // Diagnostics (no behavior change). Enabled at runtime with FREESTICK_DIAG=1 in
 // the environment; output goes to stderr so it works in the harness and in
-// GamePad Inspector without rebuilding.
+// host applications without rebuilding.
 bool freestickDiagEnabled();
 void freestickDiag(const char * format, ...) __attribute__((format(printf, 1, 2)));
 void freestickDiagLogGameControllers(const char * where);
