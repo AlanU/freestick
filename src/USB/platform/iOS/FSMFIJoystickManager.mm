@@ -50,7 +50,11 @@ void clearMFIHandlers(GCController * controller) {
         gamepad.buttonMenu.valueChangedHandler = nil;
         gamepad.buttonOptions.valueChangedHandler = nil;
     }
-    if (@available(macOS 11, iOS 14, tvOS 14, *)) gamepad.buttonHome.valueChangedHandler = nil;
+    if (@available(macOS 11, iOS 14, tvOS 14, *)) {
+        gamepad.buttonHome.valueChangedHandler = nil;
+        // FS29: give Home back to the system.
+        gamepad.buttonHome.preferredSystemGestureState = GCSystemGestureStateEnabled;
+    }
 }
 }
 
@@ -457,6 +461,9 @@ void FSMFIJoystickDeviceManager::connectControlesToController(const void * conto
             {
                 if([controller extendedGamepad].buttonHome != nil)
                 {
+                    // FS29: ask the system to pass Home to the app instead of
+                    // handling it (it may still keep it on some systems).
+                    [controller extendedGamepad].buttonHome.preferredSystemGestureState = GCSystemGestureStateDisabled;
                     [controller extendedGamepad].buttonHome.valueChangedHandler = ^(GCControllerButtonInput * /*button*/,float value, BOOL pressed)
                     { withMFIOwner(weak, [=](FSMFIJoystickDeviceManager * owner) { owner->updateJoystickButtons(joyStickID,HOME_BUTTON_MFI_EID,pressed,value); }); };
                 }
