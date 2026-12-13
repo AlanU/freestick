@@ -14,6 +14,9 @@
                       resolves to the number of controllers chosen
      announceAll()    sends every open controller to the backend again
                       (the backend calls this when it is initialized)
+     vibrate(handle, milliseconds)
+                      rumbles a controller through the Gamepad API
+                      (vibrationActuator); 0 milliseconds stops it
 
    Everything runs on the browser's main thread.
 **************************************************************************/
@@ -24,6 +27,7 @@
     { usagePage: 0x01, usage: 0x08 }, // Multi-axis Controller
   ];
   var hid = typeof navigator !== 'undefined' && navigator.hid ? navigator.hid : null;
+  var haptics = typeof GamepadHapticActuator !== 'undefined';
   var handles = new Map(); // HIDDevice -> handle
   var nextHandle = 1;
   var started = false;
@@ -33,6 +37,36 @@
       return GAME_CONTROLLERS.some(function (filter) {
         return filter.usagePage === collection.usagePage && filter.usage === collection.usage;
       });
+    });
+  }
+
+  function hex4(value) {
+    return ('000' + value.toString(16)).slice(-4);
+  }
+
+  // The same controller in the Gamepad API, matched by vendor and product
+  // ID (Chrome's gamepad IDs end with "Vendor: 054c Product: 0ce6)"). The
+  // browser lists a controller only after one of its buttons is pressed.
+  // Two identical controllers cannot be told apart; the first one is used.
+  function gamepadFor(device) {
+    if (typeof navigator === 'undefined' || !navigator.getGamepads) return null;
+    var tag = 'vendor: ' + hex4(device.vendorId) + ' product: ' + hex4(device.productId);
+    var pads = navigator.getGamepads();
+    for (var index = 0; index < pads.length; index++) {
+      if (pads[index] && pads[index].id.toLowerCase().indexOf(tag) >= 0) return pads[index];
+    }
+    return null;
+  }
+
+  // Whether the browser should be able to rumble the controller. A listed
+  // gamepad answers exactly. Otherwise, controllers with output reports
+  // (where rumble commands go) are expected to work when the browser
+  // supports gamepad vibration at all.
+  function canVibrate(device) {
+    var pad = gamepadFor(device);
+    if (pad) return !!pad.vibrationActuator;
+    return haptics && device.collections.some(function (collection) {
+      return (collection.outputReports || []).length > 0;
     });
   }
 
@@ -69,7 +103,8 @@
     HEAPU8.set(name, pointer);
     HEAP32.set(words, (pointer + nameBytes) >> 2);
     _freestick_webhid_device_added(handle, device.vendorId, device.productId,
-                                   pointer, pointer + nameBytes, words.length);
+                                   pointer, pointer + nameBytes, words.length,
+                                   canVibrate(device) ? 1 : 0);
   }
 
   function onInputReport(event) {
@@ -125,6 +160,29 @@
     },
     'announceAll': function () {
       handles.forEach(function (handle, device) { announce(device, handle); });
+    },
+    'vibrate': function (handle, milliseconds) {
+      var device = null;
+      handles.forEach(function (value, key) { if (value === handle) device = key; });
+      if (!device) return;
+      var pad = gamepadFor(device);
+      if (!pad) {
+        console.warn('FreeStick: press a button on ' + device.productName +
+                     ' first; the browser shows a controller to the page only after that.');
+        return;
+      }
+      var actuator = pad.vibrationActuator;
+      if (!actuator) {
+        console.warn('FreeStick: this browser cannot vibrate ' + device.productName + '.');
+        return;
+      }
+      var played = milliseconds > 0
+          ? actuator.playEffect('dual-rumble', { startDelay: 0, duration: milliseconds,
+                                                 weakMagnitude: 1.0, strongMagnitude: 1.0 })
+          : actuator.reset();
+      Promise.resolve(played).catch(function (error) {
+        console.warn('FreeStick: rumble failed on ' + device.productName + ': ' + error);
+      });
     },
   };
 })();

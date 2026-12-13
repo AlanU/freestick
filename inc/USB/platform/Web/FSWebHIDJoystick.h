@@ -31,9 +31,22 @@
 namespace freestick
 {
     /// A HID game controller opened through the browser's WebHID API.
+    /// Rumble goes through the browser's Gamepad API (vibrationActuator),
+    /// which the browser offers only for controllers it can drive.
     class FSWebHIDJoystick : public FSUSBJoystick
     {
     public:
-        FSWebHIDJoystick(idNumber joyStickID, vendorIDType vendorID, productIDType productID, const std::string & productName);
+        /// handle: the browser glue's ID for the device. forceFeedback: the
+        /// glue expects the browser to be able to vibrate it.
+        FSWebHIDJoystick(idNumber joyStickID, int handle, vendorIDType vendorID, productIDType productID,
+                         const std::string & productName, bool forceFeedback);
+        /// Plays a two-second dual rumble. The browser shows a controller to
+        /// the page only after one of its buttons is pressed; before that,
+        /// the glue logs a warning and nothing plays.
+        void vibrate() const override;
+        void stopVibrate() const override;
+
+    private:
+        int _handle;
     };
 }

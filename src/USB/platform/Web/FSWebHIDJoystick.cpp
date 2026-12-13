@@ -25,16 +25,36 @@
    3. This notice may not be removed or altered from any source distribution.
 **************************************************************************/
 #include "USB/platform/Web/FSWebHIDJoystick.h"
+#include <emscripten.h>
 
 using namespace freestick;
 
-FSWebHIDJoystick::FSWebHIDJoystick(idNumber joyStickID, vendorIDType vendorID, productIDType productID,
-                                   const std::string & productName)
-    : FSUSBJoystick(joyStickID, 0, 0, 0, false, vendorID, productID)
+namespace
+{
+    // The same length as the GameController backend's haptic pattern.
+    const int rumbleMilliseconds = 2000;
+}
+
+FSWebHIDJoystick::FSWebHIDJoystick(idNumber joyStickID, int handle, vendorIDType vendorID,
+                                   productIDType productID, const std::string & productName,
+                                   bool forceFeedback)
+    : FSUSBJoystick(joyStickID, 0, 0, 0, forceFeedback, vendorID, productID), _handle(handle)
 {
     if (_productIDFriendlyName == "unknown" && !productName.empty())
     {
         _productIDFriendlyName = productName;
         _friendlyName = _vendorIDFriendlyName + " " + _productIDFriendlyName;
     }
+}
+
+void FSWebHIDJoystick::vibrate() const
+{
+    if (getForceFeedbackSupport())
+        EM_ASM({ Module['freestickWebHID']['vibrate']($0, $1); }, _handle, rumbleMilliseconds);
+}
+
+void FSWebHIDJoystick::stopVibrate() const
+{
+    if (getForceFeedbackSupport())
+        EM_ASM({ Module['freestickWebHID']['vibrate']($0, 0); }, _handle);
 }

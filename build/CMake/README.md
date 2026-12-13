@@ -137,7 +137,9 @@ The glue is `Module.freestickWebHID`. After the device manager's `init()`, call
 its `start()` to open the controllers the user allowed before and to follow
 connects and disconnects. Call its `requestDevice()` from a button press to
 show the browser's chooser; browsers refuse it otherwise. Pages must be served over HTTPS
-or from `localhost`. Element IDs are `(usage page << 16) | usage`, the same as
+or from `localhost`. `vibrate()` uses the browser's Gamepad API
+(`vibrationActuator`), which works only for controllers the browser can drive,
+and only after one of the controller's buttons has been pressed. Element IDs are `(usage page << 16) | usage`, the same as
 the macOS IOHID backend, so existing HID controller mappings apply.
 
 Toolchain configuration follows the [CMake toolchains documentation](https://cmake.org/cmake/help/latest/manual/cmake-toolchains.7.html).

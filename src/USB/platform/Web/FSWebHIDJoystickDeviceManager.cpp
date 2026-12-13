@@ -93,15 +93,16 @@ uint8_t * FSWebHIDJoystickDeviceManager::buffer(int size)
 }
 
 void FSWebHIDJoystickDeviceManager::deviceAdded(int handle, vendorIDType vendorID, productIDType productID,
-                                                const char * productName, const int32_t * items, int itemWords)
+                                                const char * productName, const int32_t * items, int itemWords,
+                                                bool forceFeedback)
 {
     if (_devices.find(handle) != _devices.end() || !items)
         return;
 
     Device device;
     device.deviceID = getNextID();
-    FSWebHIDJoystick * joystick = new FSWebHIDJoystick(device.deviceID, vendorID, productID,
-                                                       productName ? productName : "");
+    FSWebHIDJoystick * joystick = new FSWebHIDJoystick(device.deviceID, handle, vendorID, productID,
+                                                       productName ? productName : "", forceFeedback);
     std::map<int, uint32_t> reportBits;
     int word = 0;
     while (word + 9 <= itemWords)
@@ -241,13 +242,14 @@ extern "C"
 
     EMSCRIPTEN_KEEPALIVE int freestick_webhid_device_added(int handle, int vendorID, int productID,
                                                            const char * productName,
-                                                           const int32_t * items, int itemWords)
+                                                           const int32_t * items, int itemWords,
+                                                           int forceFeedback)
     {
         FSWebHIDJoystickDeviceManager * manager = FSWebHIDJoystickDeviceManager::active();
         if (!manager)
             return -1;
         manager->deviceAdded(handle, static_cast<vendorIDType>(vendorID), static_cast<productIDType>(productID),
-                             productName, items, itemWords);
+                             productName, items, itemWords, forceFeedback != 0);
         return 0;
     }
 

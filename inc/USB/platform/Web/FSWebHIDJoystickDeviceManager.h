@@ -66,8 +66,10 @@ namespace freestick
         /// reportID, flags, reportSize, reportCount, logicalMin, logicalMax,
         /// usageMin, usageMax, usageCount, then usageCount usages. Usages are
         /// extended: (usage page << 16) | usage. Flags: see ItemFlags.
+        /// forceFeedback: the browser is expected to be able to vibrate it.
         void deviceAdded(int handle, vendorIDType vendorID, productIDType productID,
-                         const char * productName, const int32_t * items, int itemWords);
+                         const char * productName, const int32_t * items, int itemWords,
+                         bool forceFeedback);
         void deviceRemoved(int handle);
         void inputReport(int handle, int reportID, const uint8_t * data, int length);
 
