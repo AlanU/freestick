@@ -78,6 +78,23 @@ void FSWebHIDJoystickDeviceManager::update()
     // Input arrives through browser events (inputReport), not by polling.
 }
 
+void FSWebHIDJoystickDeviceManager::updateEvents(idNumber joystickDeviceID, FSUSBJoyStickInputElement * elementDevice,
+                                                 physicalValueNumber elementValue)
+{
+    FSUSBJoystickDeviceManager::updateEvents(joystickDeviceID, elementDevice, elementValue);
+}
+
+unsigned int FSWebHIDJoystickDeviceManager::countDevices(vendorIDType vendorID, productIDType productID) const
+{
+    unsigned int count = 0;
+    for (const auto & entry : _devices)
+    {
+        if (entry.second.vendorID == vendorID && entry.second.productID == productID)
+            ++count;
+    }
+    return count;
+}
+
 FSWebHIDJoystickDeviceManager * FSWebHIDJoystickDeviceManager::active()
 {
     return activeManager;
@@ -101,6 +118,8 @@ void FSWebHIDJoystickDeviceManager::deviceAdded(int handle, vendorIDType vendorI
 
     Device device;
     device.deviceID = getNextID();
+    device.vendorID = vendorID;
+    device.productID = productID;
     FSWebHIDJoystick * joystick = new FSWebHIDJoystick(device.deviceID, handle, vendorID, productID,
                                                        productName ? productName : "", forceFeedback);
     std::map<int, uint32_t> reportBits;

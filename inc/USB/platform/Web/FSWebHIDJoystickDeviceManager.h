@@ -25,7 +25,7 @@
    3. This notice may not be removed or altered from any source distribution.
 **************************************************************************/
 #pragma once
-#include "USB/common/FSUSBJoystickDeviceManager.h"
+#include "USB/common/FSUpdatableJoystickDeviceManager.h"
 #include "USB/platform/Web/FSWebHIDJoystick.h"
 #include <cstdint>
 #include <map>
@@ -47,13 +47,20 @@ namespace freestick
      * Everything runs on the browser's main thread, so the backend has no
      * threads or locks. Only one manager may be active in a module.
      */
-    class FSWebHIDJoystickDeviceManager : public FSUSBJoystickDeviceManager
+    class FSWebHIDJoystickDeviceManager : public FSUpdatableJoystickDeviceManager
     {
     public:
         FSWebHIDJoystickDeviceManager();
         virtual ~FSWebHIDJoystickDeviceManager();
         virtual void init();
         virtual void update();
+        /// Dispatches every change, as FSUSBJoystickDeviceManager does; the
+        /// first report already calibrated the element (see inputReport).
+        void updateEvents(idNumber joystickDeviceID, FSUSBJoyStickInputElement * elementDevice,
+                          physicalValueNumber elementValue) override;
+
+        /// Open controllers with this vendor and product ID.
+        unsigned int countDevices(vendorIDType vendorID, productIDType productID) const;
 
         /// The manager the browser glue talks to, or nullptr.
         static FSWebHIDJoystickDeviceManager * active();
@@ -88,6 +95,8 @@ namespace freestick
         struct Device
         {
             idNumber deviceID;
+            vendorIDType vendorID;
+            productIDType productID;
             std::vector<Field> fields;
         };
         std::map<int, Device> _devices;

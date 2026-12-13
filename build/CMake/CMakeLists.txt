@@ -89,16 +89,22 @@ elseif(ANDROID)
     )
     target_link_libraries(FreeStick PRIVATE android log)
 elseif(EMSCRIPTEN)
-    # Experimental WebHID backend (Chrome and Edge). The browser glue is added
-    # to whatever module links FreeStick; that module must be single-threaded
-    # and keep the backend's EMSCRIPTEN_KEEPALIVE entry points.
+    # Experimental browser backend: WebHID (Chrome and Edge) and the Gamepad
+    # API. The browser glue is added to whatever module links FreeStick; that
+    # module must be single-threaded and keep the backend's
+    # EMSCRIPTEN_KEEPALIVE entry points.
     set(_webhid_glue "${FREESTICK_ROOT}/src/USB/platform/Web/freestick_webhid.js")
+    set(_gamepad_glue "${FREESTICK_ROOT}/src/USB/platform/Web/freestick_gamepad.js")
     target_sources(FreeStick PRIVATE
         "${FREESTICK_ROOT}/src/USB/platform/Web/FSWebHIDJoystick.cpp"
         "${FREESTICK_ROOT}/src/USB/platform/Web/FSWebHIDJoystickDeviceManager.cpp"
+        "${FREESTICK_ROOT}/src/USB/platform/Web/FSWebGamepadJoystick.cpp"
+        "${FREESTICK_ROOT}/src/USB/platform/Web/FSWebGamepadJoystickDeviceManager.cpp"
+        "${FREESTICK_ROOT}/src/USB/platform/Web/FSWebJoystickDeviceManager.cpp"
     )
-    target_link_options(FreeStick INTERFACE "SHELL:--post-js \"${_webhid_glue}\"")
-    set_property(TARGET FreeStick APPEND PROPERTY INTERFACE_LINK_DEPENDS "${_webhid_glue}")
+    target_link_options(FreeStick INTERFACE "SHELL:--post-js \"${_webhid_glue}\""
+                                            "SHELL:--post-js \"${_gamepad_glue}\"")
+    set_property(TARGET FreeStick APPEND PROPERTY INTERFACE_LINK_DEPENDS "${_webhid_glue}" "${_gamepad_glue}")
 elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     message(STATUS "FreeStick: Linux uses the existing NULL backend (no hardware input)")
 else()

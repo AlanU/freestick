@@ -1,0 +1,355 @@
+/**************************************************************************
+   Created by Alan Uthoff on 12/13/2026
+   Copyright (C) 2026.
+
+   This Code is free software; you can redistribute it and/or
+   modify it under the terms of the zlib/libpng License as published
+   by the Free Software Foundation; either
+   version 2.1 of the License, or (at your option) any later version.
+   This software is provided 'as-is', without any express or implied warranty.
+
+   In no event will the authors be held liable for any damages arising from the use of this software.
+
+   Permission is granted to anyone to use this software for any purpose,
+   including commercial applications, and to alter it and redistribute
+   it freely, subject to the following restrictions:
+
+   1. The origin of this software must not be misrepresented;
+   you must not claim that you wrote the original software.
+   If you use this software in a product, an acknowledgment
+   in the product documentation would be appreciated but is not required.
+
+   2. Altered source versions must be plainly marked as such,
+   and must not be misrepresented as being the original software.
+
+   3. This notice may not be removed or altered from any source distribution.
+**************************************************************************/
+#include "USB/platform/Web/FSWebGamepadJoystickDeviceManager.h"
+#include "USB/platform/Web/FSWebHIDJoystickDeviceManager.h"
+#include "USB/common/FSUSBJoyStickInputElement.h"
+#include "../src/3rdParty/EELog/src/EELog.h"
+#include <cmath>
+#include <emscripten.h>
+
+using namespace freestick;
+
+namespace
+{
+    FSWebGamepadJoystickDeviceManager * activeManager = nullptr;
+
+    // The browser's standard gamepad layout (W3C Gamepad, "standard"
+    // mapping): buttons 0-16, then axes 0-3.
+    const FSDeviceInput standardButtons[] = {
+        ButtonA, ButtonB, ButtonX, ButtonY,
+        LeftShoulder, RightShoulder, Trigger1, Trigger2,
+        ButtonSelect, ButtonStart, Axis1Button, Axis2Button,
+        DPadUp, DPadDown, DPadLeft, DPadRight,
+        ButtonCenter,
+    };
+    const int standardButtonCount = sizeof(standardButtons) / sizeof(standardButtons[0]);
+    const FSDeviceInput standardAxes[] = { XAxis, YAxis, XAxis2, YAxis2 };
+    const int standardAxisCount = sizeof(standardAxes) / sizeof(standardAxes[0]);
+
+    physicalValueNumber scaled(float value)
+    {
+        if (!std::isfinite(value))
+            return 0;
+        if (value > 1.0f)
+            value = 1.0f;
+        if (value < -1.0f)
+            value = -1.0f;
+        return static_cast<physicalValueNumber>(
+            std::lround(value * FSWebGamepadJoystickDeviceManager::valueScale));
+    }
+}
+
+FSWebGamepadJoystickDeviceManager::FSWebGamepadJoystickDeviceManager()
+{
+}
+
+FSWebGamepadJoystickDeviceManager::~FSWebGamepadJoystickDeviceManager()
+{
+    if (activeManager == this)
+        activeManager = nullptr;
+}
+
+void FSWebGamepadJoystickDeviceManager::init()
+{
+    FSUpdatableJoystickDeviceManager::init();
+    activeManager = this;
+}
+
+void FSWebGamepadJoystickDeviceManager::update()
+{
+    // The Gamepad API has no input events: poll the browser. The glue
+    // reports through the entry points below.
+    EM_ASM({
+        if (Module['freestickGamepad']) Module['freestickGamepad']['poll']();
+    });
+    reconcile();
+}
+
+FSWebGamepadJoystickDeviceManager * FSWebGamepadJoystickDeviceManager::active()
+{
+    return activeManager;
+}
+
+uint8_t * FSWebGamepadJoystickDeviceManager::buffer(int size)
+{
+    if (size <= 0)
+        return nullptr;
+    if (_buffer.size() < static_cast<size_t>(size))
+        _buffer.resize(static_cast<size_t>(size));
+    return _buffer.data();
+}
+
+FSDeviceInput FSWebGamepadJoystickDeviceManager::standardInput(idNumber elementID)
+{
+    if (elementID >= StandardButton && elementID < StandardButton + standardButtonCount)
+        return standardButtons[elementID - StandardButton];
+    if (elementID >= StandardAxis && elementID < StandardAxis + standardAxisCount)
+        return standardAxes[elementID - StandardAxis];
+    return LastInput;
+}
+
+FSUSBElementInfoMap FSWebGamepadJoystickDeviceManager::lookUpDeviceInputFromUSBID(
+    vendorIDType vendorUSBID, productIDType productUSBID, idNumber controlID, minMaxNumber min,
+    minMaxNumber max, physicalValueNumber value, bool forceAnalogLookup)
+{
+    const FSDeviceInput input = standardInput(controlID);
+    if (input == LastInput)
+    {
+        // Not part of the standard layout: FreeStick's unknown button or axis.
+        return FSUSBDeviceManager::lookUpDeviceInputFromUSBID(vendorUSBID, productUSBID, controlID, min,
+                                                              max, value, forceAnalogLookup);
+    }
+    if (FS_isAxis(input) || FS_isTrigger(input))
+        return FSUSBElementInfoMap(min, max, input, FSInputChanged);
+    return FSUSBElementInfoMap(min, max, input, value != 0 ? FSInputPressed : FSInputRest);
+}
+
+bool FSWebGamepadJoystickDeviceManager::doesDeviceHaveDeviceInput(idNumber deviceID, FSDeviceInput inputToLookFor)
+{
+    const FSUSBJoystick * joystick = getUSBJoystickDevice(deviceID);
+    const FSWebGamepadJoystick * pad = dynamic_cast<const FSWebGamepadJoystick *>(joystick);
+    if (!pad || !pad->usesStandardMapping())
+        return false;
+    for (int index = 0; index < standardButtonCount; ++index)
+        if (standardButtons[index] == inputToLookFor)
+            return pad->findInputElement(StandardButton + index) != nullptr;
+    for (int index = 0; index < standardAxisCount; ++index)
+        if (standardAxes[index] == inputToLookFor)
+            return pad->findInputElement(StandardAxis + index) != nullptr;
+    return false;
+}
+
+void FSWebGamepadJoystickDeviceManager::gamepadConnected(int handle, bool identified, vendorIDType vendorID,
+                                                         productIDType productID, const char * name,
+                                                         bool standardMapping, int buttonCount,
+                                                         int axisCount, bool forceFeedback)
+{
+    if (_pads.find(handle) != _pads.end())
+        return;
+    Pad pad;
+    pad.identified = identified;
+    pad.vendorID = identified ? vendorID : 0;
+    pad.productID = identified ? productID : 0;
+    pad.name = name ? name : "";
+    pad.standardMapping = standardMapping;
+    pad.buttonCount = buttonCount < 0 ? 0 : buttonCount;
+    pad.axisCount = axisCount < 0 ? 0 : axisCount;
+    pad.forceFeedback = forceFeedback;
+    pad.deviceID = 0;
+    pad.mayDuplicate = false;
+    pad.seen = false;
+    _pads[handle] = pad;
+    EE_DEBUG << "Browser gamepad added: " << pad.name << (standardMapping ? " (standard mapping)" : "")
+             << std::endl;
+    reconcile();
+}
+
+void FSWebGamepadJoystickDeviceManager::gamepadDisconnected(int handle)
+{
+    std::map<int, Pad>::iterator found = _pads.find(handle);
+    if (found == _pads.end())
+        return;
+    unlist(found->second);
+    _pads.erase(found);
+    reconcile();
+}
+
+void FSWebGamepadJoystickDeviceManager::list(int handle, Pad & pad)
+{
+    pad.deviceID = getNextID();
+    FSWebGamepadJoystick * joystick =
+        new FSWebGamepadJoystick(pad.deviceID, handle, pad.identified, pad.vendorID, pad.productID, pad.name,
+                                 pad.standardMapping, static_cast<unsigned int>(pad.buttonCount),
+                                 static_cast<unsigned int>(pad.axisCount), pad.forceFeedback);
+    joystick->setMayDuplicateHIDDevice(pad.mayDuplicate);
+    const idNumber buttonBase = pad.standardMapping ? StandardButton : OtherButton;
+    const idNumber axisBase = pad.standardMapping ? StandardAxis : OtherAxis;
+    for (int index = 0; index < pad.buttonCount; ++index)
+    {
+        const idNumber id = buttonBase + static_cast<idNumber>(index);
+        const bool analogTrigger = FS_isTrigger(standardInput(id));
+        const minMaxNumber low = analogTrigger ? -valueScale : 0;
+        const minMaxNumber high = analogTrigger ? valueScale : 1;
+        FSUSBJoyStickInputElement element(id, pad.deviceID, low, high, pad.vendorID, pad.productID, *this, 0,
+                                          index);
+        joystick->addInputElement(element);
+    }
+    for (int index = 0; index < pad.axisCount; ++index)
+    {
+        const idNumber id = axisBase + static_cast<idNumber>(index);
+        FSUSBJoyStickInputElement element(id, pad.deviceID, -valueScale, valueScale, pad.vendorID,
+                                          pad.productID, *this, 0, pad.buttonCount + index);
+        joystick->addInputElement(element);
+    }
+    // Calibrate again from the next values, as a newly connected controller.
+    pad.seen = false;
+    addDevice(joystick);
+    if (pad.lastValues.size() == static_cast<size_t>(pad.buttonCount * 2 + pad.axisCount))
+        apply(pad, pad.lastValues.data(), pad.buttonCount, pad.axisCount);
+}
+
+void FSWebGamepadJoystickDeviceManager::unlist(Pad & pad)
+{
+    if (pad.deviceID == 0)
+        return;
+    const idNumber deviceID = pad.deviceID;
+    pad.deviceID = 0;
+    removeDevice(const_cast<FSBaseDevice *>(getDevice(deviceID)));
+}
+
+void FSWebGamepadJoystickDeviceManager::reconcile()
+{
+    // Runs on every poll: no allocation. A few controllers at most, so the
+    // pairwise count is cheap.
+    for (auto & entry : _pads)
+    {
+        Pad & pad = entry.second;
+        unsigned int hidOpen = 0;
+        unsigned int sameIDs = 0;
+        if (_hid && pad.identified)
+        {
+            hidOpen = _hid->countDevices(pad.vendorID, pad.productID);
+            for (const auto & other : _pads)
+                if (other.second.identified && other.second.vendorID == pad.vendorID &&
+                    other.second.productID == pad.productID)
+                    ++sameIDs;
+        }
+        if (hidOpen > 0 && hidOpen >= sameIDs)
+        {
+            unlist(pad);
+            continue;
+        }
+        const bool mayDuplicate = hidOpen > 0;
+        if (pad.deviceID != 0 && pad.mayDuplicate != mayDuplicate)
+            unlist(pad);
+        pad.mayDuplicate = mayDuplicate;
+        if (pad.deviceID == 0)
+            list(entry.first, pad);
+    }
+}
+
+void FSWebGamepadJoystickDeviceManager::gamepadState(int handle, const float * values, int buttonCount, int axisCount)
+{
+    std::map<int, Pad>::iterator found = _pads.find(handle);
+    if (found == _pads.end() || !values)
+        return;
+    Pad & pad = found->second;
+    // Keep the latest values, so a controller listed later starts from them.
+    const size_t count = static_cast<size_t>(buttonCount * 2 + axisCount);
+    if (pad.lastValues.size() != count)
+        pad.lastValues.resize(count);
+    for (size_t index = 0; index < count; ++index)
+        pad.lastValues[index] = values[index];
+    if (pad.deviceID != 0)
+        apply(pad, values, buttonCount, axisCount);
+}
+
+void FSWebGamepadJoystickDeviceManager::apply(Pad & pad, const float * values, int buttonCount, int axisCount)
+{
+    const FSUSBJoystick * joystick = getUSBJoystickDevice(pad.deviceID);
+    if (!joystick)
+        return;
+    const idNumber buttonBase = pad.standardMapping ? StandardButton : OtherButton;
+    const idNumber axisBase = pad.standardMapping ? StandardAxis : OtherAxis;
+    const bool first = !pad.seen;
+    pad.seen = true;
+    const int buttons = buttonCount < pad.buttonCount ? buttonCount : pad.buttonCount;
+    const int axes = axisCount < pad.axisCount ? axisCount : pad.axisCount;
+    for (int index = 0; index < buttons + axes; ++index)
+    {
+        const bool isButton = index < buttons;
+        const idNumber id = isButton ? buttonBase + static_cast<idNumber>(index)
+                                     : axisBase + static_cast<idNumber>(index - buttons);
+        FSUSBJoyStickInputElement * element =
+            const_cast<FSUSBJoyStickInputElement *>(joystick->findInputElement(id));
+        if (!element)
+            continue;
+        physicalValueNumber current;
+        if (!isButton)
+            current = scaled(values[buttons * 2 + (index - buttons)]);
+        else if (FS_isTrigger(standardInput(id)))
+            current = scaled(values[index * 2]);
+        else
+            current = values[index * 2 + 1] != 0.0f ? 1 : 0; // the browser's pressed state
+        if (first)
+        {
+            // As WebHID: the first values are the resting state. Calibrate
+            // and store them quietly; report a button already pressed.
+            element->recalibrate(current, element->getMinValue(), element->getMaxValue());
+            const bool pressedButton = element->getMinValue() == 0 && element->getMaxValue() == 1 && current != 0;
+            if (!pressedButton)
+            {
+                element->setValue(current);
+                continue;
+            }
+        }
+        if (element->getValue() != current)
+            FSUSBJoystickDeviceManager::updateEvents(pad.deviceID, element, current);
+    }
+}
+
+// C entry points for the browser glue (freestick_gamepad.js). They return -1
+// when no manager is active.
+extern "C"
+{
+    EMSCRIPTEN_KEEPALIVE uint8_t * freestick_gamepad_buffer(int size)
+    {
+        FSWebGamepadJoystickDeviceManager * manager = FSWebGamepadJoystickDeviceManager::active();
+        return manager ? manager->buffer(size) : nullptr;
+    }
+
+    EMSCRIPTEN_KEEPALIVE int freestick_gamepad_connected(int handle, int identified, int vendorID, int productID,
+                                                         const char * name, int standardMapping,
+                                                         int buttonCount, int axisCount, int forceFeedback)
+    {
+        FSWebGamepadJoystickDeviceManager * manager = FSWebGamepadJoystickDeviceManager::active();
+        if (!manager)
+            return -1;
+        manager->gamepadConnected(handle, identified != 0, static_cast<vendorIDType>(vendorID),
+                                  static_cast<productIDType>(productID), name, standardMapping != 0,
+                                  buttonCount, axisCount, forceFeedback != 0);
+        return 0;
+    }
+
+    EMSCRIPTEN_KEEPALIVE int freestick_gamepad_disconnected(int handle)
+    {
+        FSWebGamepadJoystickDeviceManager * manager = FSWebGamepadJoystickDeviceManager::active();
+        if (!manager)
+            return -1;
+        manager->gamepadDisconnected(handle);
+        return 0;
+    }
+
+    EMSCRIPTEN_KEEPALIVE int freestick_gamepad_state(int handle, const float * values, int buttonCount, int axisCount)
+    {
+        FSWebGamepadJoystickDeviceManager * manager = FSWebGamepadJoystickDeviceManager::active();
+        if (!manager)
+            return -1;
+        manager->gamepadState(handle, values, buttonCount, axisCount);
+        return 0;
+    }
+}

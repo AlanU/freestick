@@ -27,9 +27,9 @@ There is a NULL device if you wish to build and test the code on an unsupported 
 | Android / Fire TV | Android input devices (Java/JNI) | Alpha |
 | Windows | XInput and DirectInput | Alpha |
 | Linux | NULL backend only (no controller support yet) | Builds |
-| Web (WebAssembly) | WebHID, built with Emscripten | **Experimental**: Chrome and Edge only |
+| Web (WebAssembly) | WebHID and the Gamepad API, built with Emscripten | **Experimental** |
 
-The web backend uses the browser's WebHID API, which Chrome and Edge support on desktop computers. Safari and Firefox do not support WebHID. The page must be served over HTTPS (or from localhost), and the user must pick each controller once in the browser's chooser.
+The web backend has two parts. WebHID, which Chrome and Edge support on desktop computers, reads the controller's HID reports with the same mappings as macOS; the user must pick each controller once in the browser's chooser. The Gamepad API, which most browsers support (including Safari and Firefox), lists a controller after one of its buttons is pressed; its values are already processed by the browser, so they carry no HID usages, and only the browser's standard layout is mapped. A controller open through WebHID is not listed twice. The page must be served over HTTPS (or from localhost).
 
 We are looking for contributors. Contact AlanU for more information
 
@@ -110,6 +110,7 @@ Then register your class with the Device Manager for the call back you are intre
 
 * Any controller supported by the OS
 
-**Web (experimental, Chrome and Edge):**
+**Web (experimental):**
 
-* HID game controllers the browser allows through WebHID. Controllers use the same HID mappings as macOS.
+* HID game controllers the browser allows through WebHID (Chrome and Edge). Controllers use the same HID mappings as macOS.
+* Controllers the browser lists through the Gamepad API. Controllers with the browser's standard layout are mapped; others are listed with unmapped buttons and axes.

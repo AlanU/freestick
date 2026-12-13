@@ -112,9 +112,17 @@ on those platforms requires a host app and device testing.
 
 ## Web library (experimental)
 
-The web backend reads HID game controllers through the browser's WebHID API.
-**It is experimental and supports Chrome and Edge on desktop computers only**;
-Safari and Firefox have no WebHID. Build it with [Emscripten](https://emscripten.org)
+The web backend (**experimental**) reads game controllers two ways:
+
+* WebHID (Chrome and Edge on desktop computers): the controller's HID reports,
+  with the same mappings as macOS.
+* The Gamepad API (most browsers, including Safari and Firefox): the values the
+  browser reports, already processed, without HID usages. A controller appears
+  after one of its buttons is pressed while the page is visible.
+
+`FSWebJoystickDeviceManager` holds both; a controller that WebHID has open is
+not listed again through the Gamepad API (see
+`FSWebGamepadJoystickDeviceManager::reconcile`). Build it with [Emscripten](https://emscripten.org)
 after activating the emsdk environment (`source <emsdk>/emsdk_env.sh`):
 
 ```sh
@@ -123,11 +131,12 @@ cmake --build build/CMake/out/web --target FreeStick
 ```
 
 The harness is not built for the web. FreeStick adds its browser glue
-(`src/USB/platform/Web/freestick_webhid.js`) to the module that links it with
-`--post-js`, so that module needs:
+(`src/USB/platform/Web/freestick_webhid.js` and `freestick_gamepad.js`) to the
+module that links it with `--post-js`, so that module needs:
 
-* a single thread (no pthreads); input arrives as browser events, and `update()`
-  does nothing;
+* a single thread (no pthreads). WebHID input arrives as browser events; the
+  Gamepad API has none, so call the device manager's `update()` regularly (for
+  example once per frame) to poll it;
 * the runtime values `HEAPU8` and `HEAP32` exported
   (`-sEXPORTED_RUNTIME_METHODS=HEAPU8,HEAP32`) and `-sALLOW_MEMORY_GROWTH`
   if memory may grow;
@@ -141,6 +150,12 @@ or from `localhost`. `vibrate()` uses the browser's Gamepad API
 (`vibrationActuator`), which works only for controllers the browser can drive,
 and only after one of the controller's buttons has been pressed. Element IDs are `(usage page << 16) | usage`, the same as
 the macOS IOHID backend, so existing HID controller mappings apply.
+
+The Gamepad API glue is `Module.freestickGamepad`; `update()` polls it. Its
+element IDs are `0x100 + i` for button *i* and `0x200 + i` for axis *i* when the
+browser uses its standard layout (mapped to FreeStick inputs), and `0x1100 + i`
+and `0x1200 + i` otherwise (left unmapped). Vendor and product IDs are known only
+when the browser's gamepad ID string names them.
 
 Toolchain configuration follows the [CMake toolchains documentation](https://cmake.org/cmake/help/latest/manual/cmake-toolchains.7.html).
 
