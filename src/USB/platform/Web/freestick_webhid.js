@@ -27,7 +27,6 @@
     { usagePage: 0x01, usage: 0x08 }, // Multi-axis Controller
   ];
   var hid = typeof navigator !== 'undefined' && navigator.hid ? navigator.hid : null;
-  var haptics = typeof GamepadHapticActuator !== 'undefined';
   var handles = new Map(); // HIDDevice -> handle
   var nextHandle = 1;
   var started = false;
@@ -58,16 +57,13 @@
     return null;
   }
 
-  // Whether the browser should be able to rumble the controller. A listed
-  // gamepad answers exactly. Otherwise, controllers with output reports
-  // (where rumble commands go) are expected to work when the browser
-  // supports gamepad vibration at all.
+  // Whether the browser can rumble the controller: only when it lists the
+  // same controller as a gamepad with a vibration actuator. Output reports
+  // do not mean rumble (they also drive LEDs and modes), so nothing is
+  // assumed when the gamepad is not listed.
   function canVibrate(device) {
     var pad = gamepadFor(device);
-    if (pad) return !!pad.vibrationActuator;
-    return haptics && device.collections.some(function (collection) {
-      return (collection.outputReports || []).length > 0;
-    });
+    return !!(pad && pad.vibrationActuator);
   }
 
   // The input report items, in descriptor order, as the words the backend
