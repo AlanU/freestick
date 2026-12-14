@@ -229,16 +229,20 @@ void FSWebGamepadJoystickDeviceManager::reconcile()
     {
         Pad & pad = entry.second;
         unsigned int hidOpen = 0;
+        unsigned int hidMapped = 0;
         unsigned int sameIDs = 0;
         if (_hid && pad.identified)
         {
             hidOpen = _hid->countDevices(pad.vendorID, pad.productID);
+            // Only a WebHID controller FreeStick maps replaces the gamepad;
+            // an unmapped one leaves it usable through the browser's mapping.
+            hidMapped = _hid->countDevices(pad.vendorID, pad.productID, true);
             for (const auto & other : _pads)
                 if (other.second.identified && other.second.vendorID == pad.vendorID &&
                     other.second.productID == pad.productID)
                     ++sameIDs;
         }
-        if (hidOpen > 0 && hidOpen >= sameIDs)
+        if (hidMapped > 0 && hidMapped >= sameIDs)
         {
             unlist(pad);
             continue;

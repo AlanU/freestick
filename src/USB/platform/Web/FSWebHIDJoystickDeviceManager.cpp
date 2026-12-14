@@ -84,8 +84,33 @@ void FSWebHIDJoystickDeviceManager::updateEvents(idNumber joystickDeviceID, FSUS
     FSUSBJoystickDeviceManager::updateEvents(joystickDeviceID, elementDevice, elementValue);
 }
 
-unsigned int FSWebHIDJoystickDeviceManager::countDevices(vendorIDType vendorID, productIDType productID) const
+unsigned int FSWebHIDJoystickDeviceManager::countDevices(vendorIDType vendorID, productIDType productID,
+                                                         bool mappedOnly) const
 {
+    if (mappedOnly)
+    {
+        // Lookups with operator[] leave empty entries behind, so a mapping
+        // counts only when it has at least one control.
+        const deviceID vendorProductID = createVPId(vendorID, productID);
+        bool mapped = false;
+        const auto digital = _usageMapToInputEvent.find(vendorProductID);
+        if (digital != _usageMapToInputEvent.end() && !digital->second.empty())
+            mapped = true;
+        const auto range = _usageMapToInputRangeEvent.find(vendorProductID);
+        if (!mapped && range != _usageMapToInputRangeEvent.end())
+        {
+            for (const auto & control : range->second)
+            {
+                if (!control.second.empty())
+                {
+                    mapped = true;
+                    break;
+                }
+            }
+        }
+        if (!mapped)
+            return 0;
+    }
     unsigned int count = 0;
     for (const auto & entry : _devices)
     {

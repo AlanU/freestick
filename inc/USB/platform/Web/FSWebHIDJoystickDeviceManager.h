@@ -59,8 +59,10 @@ namespace freestick
         void updateEvents(idNumber joystickDeviceID, FSUSBJoyStickInputElement * elementDevice,
                           physicalValueNumber elementValue) override;
 
-        /// Open controllers with this vendor and product ID.
-        unsigned int countDevices(vendorIDType vendorID, productIDType productID) const;
+        /// Open controllers with this vendor and product ID. With mappedOnly,
+        /// only when FreeStick has a mapping for that vendor and product ID.
+        unsigned int countDevices(vendorIDType vendorID, productIDType productID,
+                                  bool mappedOnly = false) const;
 
         /// The manager the browser glue talks to, or nullptr.
         static FSWebHIDJoystickDeviceManager * active();
