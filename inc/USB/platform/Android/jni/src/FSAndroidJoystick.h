@@ -38,6 +38,7 @@ namespace freestick
         private:
             int _androidDeviceID;
             unsigned int _elementCount = 0;
+            unsigned int _motorCount = 0; // Altered (2026-12): vibration motors
             void addElement(idNumber id, minMaxNumber min, minMaxNumber max);
         protected:
             FSAndroidJoystick();
@@ -70,6 +71,13 @@ namespace freestick
             int getAndroidID() const {return _androidDeviceID;}
             virtual FSDeviceType getClassType() const {return FSAndroidJoystickType;}
             virtual const std::string getAPIName() const {return "Android"; }
+            // Altered (2026-12): vibration through Android's controller
+            // vibrators (FreestickDeviceManager.vibrate). vibrate() is a
+            // one-second rumble at full strength.
+            virtual unsigned int getVibrationSupport() const;
+            virtual bool vibrateMotors(float weakMotor, float strongMotor, unsigned int durationMilliseconds) const;
+            virtual void vibrate() const;
+            virtual void stopVibrate() const;
 
 
     };

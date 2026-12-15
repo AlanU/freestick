@@ -69,13 +69,14 @@ struct FSAndroidDeviceInfo
     int productID = 0;
     std::vector<int> keyCodes;               // gamepad and D-pad keys the device has
     std::vector<FSAndroidAxisRange> axes;    // joystick axes with their ranges
+    int motorCount = 0;                      // vibration motors
 };
 
 extern "C" {
 #endif
     JNIEXPORT void JNICALL Java_org_freestick_FreestickDeviceManager_gamepadWasAdded(JNIEnv *env, jobject thisObj,jint HID_ID);
     // Altered (2026-12): adds a controller with the information Java read from InputDevice.
-    JNIEXPORT void JNICALL Java_org_freestick_FreestickDeviceManager_gamepadWasAddedWithInfo(JNIEnv *env, jobject thisObj,jint HID_ID,jstring name,jint vendorID,jint productID,jintArray keyCodes,jfloatArray axisRanges);
+    JNIEXPORT void JNICALL Java_org_freestick_FreestickDeviceManager_gamepadWasAddedWithInfo(JNIEnv *env, jobject thisObj,jint HID_ID,jstring name,jint vendorID,jint productID,jintArray keyCodes,jfloatArray axisRanges,jint motorCount);
     JNIEXPORT void JNICALL Java_org_freestick_FreestickDeviceManager_gamepadWasRemoved(JNIEnv *env, jobject thisObj,jint HID_ID);
     // Altered (2026-12): returns jboolean to match the Java declaration.
     JNIEXPORT jboolean JNICALL Java_org_freestick_FreestickDeviceManager_gamepadDeviceUpdate(JNIEnv *env, jobject thisObj,jint deviceid,jint code,jint type,jfloat value,jint min,jint max);
@@ -113,7 +114,15 @@ class JNIBridge
        static void update(int hidDeviceID, UpdateType type,JavaVM * jvm);
        static bool updateValue(int deviceid,int code,JNICallBackType type,float value,int min,int max,const freestick::FSTimestamp & time);
        static void updateJoysticks(JavaVM * jvm);
+       // Altered (2026-12): FreestickDeviceManager.vibrate. Strengths 0 to 1;
+       // 0 milliseconds stops. Returns false when Java could not (or before a
+       // controller was added, which is when the Java class is found).
+       static bool vibrate(int hidDeviceID, float weakMotor, float strongMotor, unsigned int durationMilliseconds);
+       static void setJavaManager(JNIEnv * env, jobject manager);
     private:
+        static JavaVM * _jvm;
+        static jclass _managerClass;
+        static jmethodID _vibrateMethod;
         static std::vector<IJNICallBack*> _deviceAddedCallback;
         static std::vector<IJNICallBack*> _deviceRemovedCallback;
         static std::vector<IJNICallBack*> _deviceUpdateCallback;

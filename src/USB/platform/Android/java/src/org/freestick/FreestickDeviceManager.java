@@ -29,6 +29,10 @@ package org.freestick;
 
 import android.hardware.input.InputManager;
 import android.os.Build;
+import android.os.CombinedVibration;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
+import android.os.VibratorManager;
 import android.util.Log;
 import android.view.InputDevice;
 import android.view.KeyEvent;
@@ -47,9 +51,10 @@ public class FreestickDeviceManager implements InputManager.InputDeviceListener 
     public native void gamepadWasAdded(int deviceid);
 
     // Altered (2026-12): adds a controller with what InputDevice reports.
-    // axisRanges holds (axis, min, max) triples.
+    // axisRanges holds (axis, min, max) triples; motorCount is the number of
+    // vibration motors.
     public native void gamepadWasAddedWithInfo(int deviceid, String name, int vendorId,
-            int productId, int[] keyCodes, float[] axisRanges);
+            int productId, int[] keyCodes, float[] axisRanges, int motorCount);
 
     public native void gamepadWasRemoved(int deviceid);
 
@@ -195,7 +200,77 @@ public class FreestickDeviceManager implements InputManager.InputDeviceListener 
         }
 
         gamepadWasAddedWithInfo(device.getId(), device.getName(), device.getVendorId(),
-                device.getProductId(), keyCodes, axisRanges);
+                device.getProductId(), keyCodes, axisRanges, motorCount(device));
+    }
+
+    // Altered (2026-12): the controller's vibration motors. VibratorManager
+    // (API 31) lists each motor; before that a controller has one Vibrator.
+    @SuppressWarnings("deprecation") // getVibrator and vibrate(long), used below API 31 and 26
+    private static int motorCount(InputDevice device) {
+        if (Build.VERSION.SDK_INT >= 31) {
+            return device.getVibratorManager().getVibratorIds().length;
+        }
+        Vibrator vibrator = device.getVibrator();
+        return vibrator != null && vibrator.hasVibrator() ? 1 : 0;
+    }
+
+    // Altered (2026-12): called from native code (FSAndroidJoystick) on the
+    // main thread. Strengths are 0 to 1 and milliseconds 0 stops. With two
+    // motors the first is the strong (low-frequency) motor and the second the
+    // weak one, the order Android uses for controller rumble; one motor uses
+    // the stronger value. Needs the VIBRATE permission.
+    @SuppressWarnings("deprecation") // getVibrator and vibrate(long), used below API 31 and 26
+    public static boolean vibrate(int deviceId, float weak, float strong, int milliseconds) {
+        InputDevice device = InputDevice.getDevice(deviceId);
+        if (device == null) {
+            return false;
+        }
+        if (Build.VERSION.SDK_INT >= 31) {
+            VibratorManager manager = device.getVibratorManager();
+            int[] ids = manager.getVibratorIds();
+            if (ids.length == 0) {
+                return false;
+            }
+            int strongAmplitude = amplitude(ids.length > 1 ? strong : Math.max(weak, strong));
+            int weakAmplitude = ids.length > 1 ? amplitude(weak) : 0;
+            if (milliseconds <= 0 || (strongAmplitude == 0 && weakAmplitude == 0)) {
+                manager.cancel();
+                return true;
+            }
+            CombinedVibration.ParallelCombination motors = CombinedVibration.startParallel();
+            if (strongAmplitude > 0) {
+                motors.addVibrator(ids[0], VibrationEffect.createOneShot(milliseconds, strongAmplitude));
+            }
+            if (weakAmplitude > 0) {
+                motors.addVibrator(ids[1], VibrationEffect.createOneShot(milliseconds, weakAmplitude));
+            }
+            manager.vibrate(motors.combine());
+            return true;
+        }
+        Vibrator vibrator = device.getVibrator();
+        if (vibrator == null || !vibrator.hasVibrator()) {
+            return false;
+        }
+        int amplitude = amplitude(Math.max(weak, strong));
+        if (milliseconds <= 0 || amplitude == 0) {
+            vibrator.cancel();
+            return true;
+        }
+        if (Build.VERSION.SDK_INT >= 26) {
+            vibrator.vibrate(VibrationEffect.createOneShot(milliseconds,
+                    vibrator.hasAmplitudeControl() ? amplitude : VibrationEffect.DEFAULT_AMPLITUDE));
+        } else {
+            vibrator.vibrate(milliseconds);
+        }
+        return true;
+    }
+
+    // A strength from 0 to 1 as a vibration amplitude from 1 to 255; 0 is off.
+    private static int amplitude(float strength) {
+        if (!(strength > 0)) {
+            return 0;
+        }
+        return Math.max(1, Math.min(255, Math.round(strength * 255)));
     }
 
     // taken from google's example

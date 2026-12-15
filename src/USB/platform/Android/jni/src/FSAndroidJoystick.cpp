@@ -36,6 +36,7 @@ and must not be misrepresented as being the original software.
 #define FS_LOGW(...)
 #endif
 #include <jni.h>
+#include <algorithm>
 #include <cmath>
 using namespace freestick;
 
@@ -48,11 +49,12 @@ FSAndroidJoystick::FSAndroidJoystick(int androidDeviceID,
                                                                                 numberOfButtons,
                                                                                 numberOfAnlogSticks,
                                                                                 numberOfDigitalSticks,
-                                                                                false,
+                                                                                info.motorCount > 0,
                                                                                 static_cast<vendorIDType>(info.vendorID),
                                                                                 static_cast<productIDType>(info.productID))
 {
     _androidDeviceID = androidDeviceID;
+    _motorCount = info.motorCount > 0 ? static_cast<unsigned int>(info.motorCount) : 0;
     _productIDFriendlyName = info.name;
     _friendlyName = info.name;
     for(int keyCode : info.keyCodes)
@@ -176,5 +178,34 @@ FSAndroidJoystick::FSAndroidJoystick(int androidDeviceID,
 unsigned int FSAndroidJoystick::Init(FSUSBJoystickDeviceManager & usbJoystickManager)
 {
     return 0;
+}
+
+unsigned int FSAndroidJoystick::getVibrationSupport() const
+{
+    if(_motorCount == 0)
+        return FSVibrationNone;
+    return FSVibrationStrength | FSVibrationDuration | FSVibrationStop |
+           (_motorCount > 1 ? FSVibrationSeparateMotors : FSVibrationNone);
+}
+
+bool FSAndroidJoystick::vibrateMotors(float weakMotor, float strongMotor, unsigned int durationMilliseconds) const
+{
+    if(_motorCount == 0 || durationMilliseconds == 0)
+        return false;
+    // NaN and negative values are off.
+    const float weak = weakMotor > 0 ? std::min(weakMotor, 1.0f) : 0.0f;
+    const float strong = strongMotor > 0 ? std::min(strongMotor, 1.0f) : 0.0f;
+    return JNIBridge::vibrate(_androidDeviceID, weak, strong, durationMilliseconds);
+}
+
+void FSAndroidJoystick::vibrate() const
+{
+    vibrateMotors(1.0f, 1.0f, 1000);
+}
+
+void FSAndroidJoystick::stopVibrate() const
+{
+    if(_motorCount > 0)
+        JNIBridge::vibrate(_androidDeviceID, 0.0f, 0.0f, 0);
 }
 

@@ -28,11 +28,15 @@ and must not be misrepresented as being the original software.
 #include "USB/platform/Android/jni/src/FSJNI_Wrapper.h"
 #include <android/input.h>
 #include <algorithm>
+#include <climits>
 #include <jni.h>
 #include <string>
 std::vector<IJNICallBack*> JNIBridge::_deviceAddedCallback;
 std::vector<IJNICallBack*> JNIBridge::_deviceRemovedCallback;
 std::vector<IJNICallBack*> JNIBridge::_deviceUpdateCallback;
+JavaVM * JNIBridge::_jvm = nullptr;
+jclass JNIBridge::_managerClass = nullptr;
+jmethodID JNIBridge::_vibrateMethod = nullptr;
 
 const int  InputDevice_SOURCE_GAMEPAD = 0x00000401;
 const int  InputDevice_SOURCE_JOYSTICK = 0x01000010;
@@ -104,11 +108,13 @@ JNIEXPORT jboolean JNICALL Java_org_freestick_FreestickDeviceManager_gamepadDevi
 }
 
 // Altered (2026-12): FreestickDeviceManager.java reads the controller's name,
-// IDs, keys and axis ranges and passes them here; axisRanges holds
-// (axis, min, max) triples.
-JNIEXPORT void JNICALL Java_org_freestick_FreestickDeviceManager_gamepadWasAddedWithInfo(JNIEnv *env, jobject thisObj,jint HID_ID,jstring name,jint vendorID,jint productID,jintArray keyCodes,jfloatArray axisRanges)
+// IDs, keys, axis ranges and vibration motors and passes them here;
+// axisRanges holds (axis, min, max) triples.
+JNIEXPORT void JNICALL Java_org_freestick_FreestickDeviceManager_gamepadWasAddedWithInfo(JNIEnv *env, jobject thisObj,jint HID_ID,jstring name,jint vendorID,jint productID,jintArray keyCodes,jfloatArray axisRanges,jint motorCount)
 {
+    JNIBridge::setJavaManager(env, thisObj);
     FSAndroidDeviceInfo info;
+    info.motorCount = motorCount > 0 ? motorCount : 0;
     if(name != nullptr)
     {
         const char * str = env->GetStringUTFChars(name, NULL);
@@ -210,6 +216,56 @@ void JNIBridge::deviceAdded(int hidDeviceID, const FSAndroidDeviceInfo & info)
             _deviceAddedCallback[i]->gamepadWasAddedWithInfoFromJINBridge(hidDeviceID,info);
     }
     endDispatch(_deviceAddedCallback, _deviceRemovedCallback, _deviceUpdateCallback);
+}
+
+// Altered (2026-12): finds FreestickDeviceManager.vibrate once, for calls
+// from native code.
+void JNIBridge::setJavaManager(JNIEnv * env, jobject manager)
+{
+    if(_managerClass != nullptr || env == nullptr || manager == nullptr)
+        return;
+    JavaVM * jvm = nullptr;
+    if(env->GetJavaVM(&jvm) != JNI_OK)
+        return;
+    jclass managerClass = env->GetObjectClass(manager);
+    if(managerClass == nullptr)
+        return;
+    jmethodID vibrateMethod = env->GetStaticMethodID(managerClass, "vibrate", "(IFFI)Z");
+    if(vibrateMethod == nullptr)
+    {
+        // An older FreestickDeviceManager.java without vibrate.
+        env->ExceptionClear();
+        FS_LOGW("FreestickDeviceManager.vibrate not found");
+    }
+    else
+    {
+        _jvm = jvm;
+        _managerClass = static_cast<jclass>(env->NewGlobalRef(managerClass));
+        _vibrateMethod = vibrateMethod;
+    }
+    env->DeleteLocalRef(managerClass);
+}
+
+// Altered (2026-12): no allocation; the arguments go to Java on the stack.
+bool JNIBridge::vibrate(int hidDeviceID, float weakMotor, float strongMotor, unsigned int durationMilliseconds)
+{
+    JNIEnv * env = nullptr;
+    // Only on a thread Java already knows (FreeStick runs on the main thread).
+    if(_managerClass == nullptr || _jvm->GetEnv(reinterpret_cast<void**>(&env), JNI_VERSION_1_6) != JNI_OK)
+        return false;
+    jvalue args[4];
+    args[0].i = hidDeviceID;
+    args[1].f = weakMotor;
+    args[2].f = strongMotor;
+    args[3].i = static_cast<jint>(std::min(durationMilliseconds, static_cast<unsigned int>(INT_MAX)));
+    const jboolean started = env->CallStaticBooleanMethodA(_managerClass, _vibrateMethod, args);
+    if(env->ExceptionCheck())
+    {
+        env->ExceptionClear();
+        FS_LOGW("FreestickDeviceManager.vibrate failed for device %i", hidDeviceID);
+        return false;
+    }
+    return started == JNI_TRUE;
 }
 
 void JNIBridge::registerDeviceWasAdded(IJNICallBack *listener)
