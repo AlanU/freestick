@@ -430,7 +430,7 @@ FSUSBDeviceManager::FSUSBDeviceManager()
         _usageMapToInputRangeEvent[createVPId(SonyVendorID,Playstation4ControllerID)][65586].push_back(FSUSBElementInfoMap(0,255,XAxis2,FSInputChanged));//RYaxis stick
     }
 
-    // DualSense (PS5) Controller, USB; from a GamePad Inspector recording (2026-12-14).
+    // DualSense (PS5) Controller, USB; recorded from the controller's HID reports (2026-12-14).
     // Diagonals: up-left and up-right are DPadUp, down-left and down-right DPadDown.
     {
         const deviceID dualSense = createVPId(SonyVendorID,Playstation5Controller);
