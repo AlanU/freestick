@@ -74,6 +74,8 @@ namespace freestick
         bool isValueInDeadZone(minMaxNumber value);
 		bool isIntialized();
         bool getUsesLastValueStack();
+        //call after the element's mapping changes
+        void updateUsesLastValueStack();
         bool getNeedsDeadZone();
         bool isCalibrated();
         elementID getParentJoystickId();

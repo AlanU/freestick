@@ -28,6 +28,7 @@ and must not be misrepresented as being the original software.
 #include "USB/common/FSUSBDeviceManager.h"
 #include "baseClasses/FSBaseManager.h"
 #include "USB/common/FSUSBDevice.h"
+#include "USB/common/FSUSBJoystick.h"
 #include "Interfaces/IFSDevice.h"
 #include <algorithm>
 #include <cstdint>
@@ -428,6 +429,44 @@ FSUSBDeviceManager::FSUSBDeviceManager()
         _usageMapToInputRangeEvent[createVPId(SonyVendorID,Playstation4ControllerID)][65589].push_back(FSUSBElementInfoMap(0,255,YAxis2,FSInputChanged));//RXaxis stick
         _usageMapToInputRangeEvent[createVPId(SonyVendorID,Playstation4ControllerID)][65586].push_back(FSUSBElementInfoMap(0,255,XAxis2,FSInputChanged));//RYaxis stick
     }
+
+    // DualSense (PS5) Controller, USB; from a GamePad Inspector recording (2026-12-14).
+    // Diagonals: up-left and up-right are DPadUp, down-left and down-right DPadDown.
+    {
+        const deviceID dualSense = createVPId(SonyVendorID,Playstation5Controller);
+        _usageMapToInputEvent[dualSense][589825] = ButtonX;//Square
+        _usageMapToInputEvent[dualSense][589826] = ButtonA;//Cross
+        _usageMapToInputEvent[dualSense][589827] = ButtonB;//Circle
+        _usageMapToInputEvent[dualSense][589828] = ButtonY;//Triangle
+        _usageMapToInputEvent[dualSense][589829] = LeftShoulder;//L1
+        _usageMapToInputEvent[dualSense][589830] = RightShoulder;//R1
+        _usageMapToInputEvent[dualSense][589831] = LeftShoulder2;//L2 button
+        _usageMapToInputEvent[dualSense][589832] = RightShoulder2;//R2 button
+        _usageMapToInputEvent[dualSense][589833] = ButtonSelect;//Create
+        _usageMapToInputEvent[dualSense][589834] = ButtonStart;//Options
+        _usageMapToInputEvent[dualSense][589835] = Axis1Button;//L3
+        _usageMapToInputEvent[dualSense][589836] = Axis2Button;//R3
+        _usageMapToInputEvent[dualSense][589837] = ButtonCenter;//PS
+        _usageMapToInputEvent[dualSense][589838] = ButtonHome;//touch pad button
+
+        _usageMapToInputRangeEvent[dualSense][65587].push_back(FSUSBElementInfoMap(0,255,Trigger1,FSInputChanged));//L2 trigger
+        _usageMapToInputRangeEvent[dualSense][65588].push_back(FSUSBElementInfoMap(0,255,Trigger2,FSInputChanged));//R2 trigger
+
+        _usageMapToInputRangeEvent[dualSense][65593].push_back(FSUSBElementInfoMap(0,0,DPadUp,FSInputPressed));
+        _usageMapToInputRangeEvent[dualSense][65593].push_back(FSUSBElementInfoMap(1,1,DPadUp,FSInputPressed));
+        _usageMapToInputRangeEvent[dualSense][65593].push_back(FSUSBElementInfoMap(2,2,DPadRight,FSInputPressed));
+        _usageMapToInputRangeEvent[dualSense][65593].push_back(FSUSBElementInfoMap(3,3,DPadDown,FSInputPressed));
+        _usageMapToInputRangeEvent[dualSense][65593].push_back(FSUSBElementInfoMap(4,4,DPadDown,FSInputPressed));
+        _usageMapToInputRangeEvent[dualSense][65593].push_back(FSUSBElementInfoMap(5,5,DPadDown,FSInputPressed));
+        _usageMapToInputRangeEvent[dualSense][65593].push_back(FSUSBElementInfoMap(6,6,DPadLeft,FSInputPressed));
+        _usageMapToInputRangeEvent[dualSense][65593].push_back(FSUSBElementInfoMap(7,7,DPadUp,FSInputPressed));
+        _usageMapToInputRangeEvent[dualSense][65593].push_back(FSUSBElementInfoMap(8,8,LastValueUp,FSInputRest));
+
+        _usageMapToInputRangeEvent[dualSense][65584].push_back(FSUSBElementInfoMap(0,255,XAxis,FSInputChanged));//left stick X
+        _usageMapToInputRangeEvent[dualSense][65585].push_back(FSUSBElementInfoMap(0,255,YAxis,FSInputChanged));//left stick Y
+        _usageMapToInputRangeEvent[dualSense][65586].push_back(FSUSBElementInfoMap(0,255,XAxis2,FSInputChanged));//right stick X
+        _usageMapToInputRangeEvent[dualSense][65589].push_back(FSUSBElementInfoMap(0,255,YAxis2,FSInputChanged));//right stick Y
+    }
     //Logitech F710
 
     _usageMapToInputEvent[createVPId(LogitechVendorID,LogitechGamepadF710)][589826] = ButtonA;
@@ -728,6 +767,45 @@ void FSUSBDeviceManager::addMapping(unsigned int vendorUSBID,unsigned int produc
     _usageMapToInputEvent[createVPId(vendorUSBID,productUSBID)][controlUSBID] = deviceInput;
 }
 
+
+void FSUSBDeviceManager::addMapping(vendorIDType vendorUSBID, productIDType productUSBID, idNumber controlUSBID, minMaxNumber min, minMaxNumber max, FSDeviceInput deviceInput, FSEventAction action)
+{
+    std::vector<FSUSBElementInfoMap> & ranges = _usageMapToInputRangeEvent[createVPId(vendorUSBID,productUSBID)][controlUSBID];
+    for(FSUSBElementInfoMap & range : ranges)
+    {
+        if(range.getMin() == min && range.getMax() == max)
+        {
+            range = FSUSBElementInfoMap(min,max,deviceInput,action);
+            updateDevicesForMappingChange(vendorUSBID,productUSBID);
+            return;
+        }
+    }
+    ranges.push_back(FSUSBElementInfoMap(min,max,deviceInput,action));
+    updateDevicesForMappingChange(vendorUSBID,productUSBID);
+}
+
+void FSUSBDeviceManager::removeMappings(vendorIDType vendorUSBID, productIDType productUSBID)
+{
+    const deviceID vendorProductID = createVPId(vendorUSBID,productUSBID);
+    _usageMapToInputEvent.erase(vendorProductID);
+    _usageMapToInputRangeEvent.erase(vendorProductID);
+    updateDevicesForMappingChange(vendorUSBID,productUSBID);
+}
+
+void FSUSBDeviceManager::updateDevicesForMappingChange(vendorIDType vendorUSBID, productIDType productUSBID)
+{
+    for(auto & device : deviceMap)
+    {
+        FSUSBJoystick * joystick = dynamic_cast<FSUSBJoystick *>(device.second);
+        if(joystick != NULL && joystick->getVendorID() == vendorUSBID && joystick->getProductID() == productUSBID)
+        {
+            for(auto & element : *joystick)
+            {
+                element.second.updateUsesLastValueStack();
+            }
+        }
+    }
+}
 
 /*FSUSBElementInfoMap  FSUSBDeviceManager::lookUpDeviceInputFromID(unsigned int deviceID, unsigned int controlID)
 {

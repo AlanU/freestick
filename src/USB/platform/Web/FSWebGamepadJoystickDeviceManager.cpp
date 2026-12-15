@@ -86,6 +86,7 @@ void FSWebGamepadJoystickDeviceManager::update()
     EM_ASM({
         if (Module['freestickGamepad']) Module['freestickGamepad']['poll']();
     });
+    pair();
     reconcile();
 }
 
@@ -221,6 +222,49 @@ void FSWebGamepadJoystickDeviceManager::unlist(Pad & pad)
     removeDevice(const_cast<FSBaseDevice *>(getDevice(deviceID)));
 }
 
+void FSWebGamepadJoystickDeviceManager::pair()
+{
+    // Runs on every poll: no allocation.
+    if (!_hid)
+        return;
+    const double now = emscripten_get_now();
+    for (auto & entry : _pads)
+    {
+        Pad & pad = entry.second;
+        // Wait out the window: either copy may report the press first.
+        if (pad.buttonChange == 0 || now - pad.buttonChange < pairWindow)
+            continue;
+        const int hid = _hid->buttonsChangedNear(pad.buttonChange, pairWindow);
+        pad.buttonChange = 0;
+        if (hid < 0)
+            continue; // several WebHID controllers changed: no evidence
+        if (hid != 0 && hid == pad.candidate)
+            ++pad.matches;
+        else
+        {
+            pad.candidate = hid;
+            pad.matches = hid != 0 ? 1 : 0;
+        }
+        if (pad.pairedHID != 0)
+        {
+            if (hid == pad.pairedHID)
+                pad.mismatches = 0;
+            else if (++pad.mismatches >= pairMatches)
+            {
+                EE_DEBUG << "Browser gamepad unpaired: " << pad.name << std::endl;
+                pad.pairedHID = 0;
+                pad.mismatches = 0;
+            }
+        }
+        if (pad.pairedHID == 0 && pad.candidate != 0 && pad.matches >= pairMatches)
+        {
+            EE_DEBUG << "Browser gamepad paired with a WebHID controller: " << pad.name << std::endl;
+            pad.pairedHID = pad.candidate;
+            pad.mismatches = 0;
+        }
+    }
+}
+
 void FSWebGamepadJoystickDeviceManager::reconcile()
 {
     // Runs on every poll: no allocation. A few controllers at most, so the
@@ -228,6 +272,20 @@ void FSWebGamepadJoystickDeviceManager::reconcile()
     for (auto & entry : _pads)
     {
         Pad & pad = entry.second;
+        // Paired by input (pair()): hidden while its WebHID controller is
+        // open and mapped; the pairing ends when that controller closes.
+        if (pad.pairedHID != 0 && !(_hid && _hid->isOpen(pad.pairedHID)))
+        {
+            pad.pairedHID = 0;
+            pad.candidate = 0;
+            pad.matches = 0;
+            pad.mismatches = 0;
+        }
+        if (pad.pairedHID != 0 && _hid->isMapped(pad.pairedHID))
+        {
+            unlist(pad);
+            continue;
+        }
         unsigned int hidOpen = 0;
         unsigned int hidMapped = 0;
         unsigned int sameIDs = 0;
@@ -247,7 +305,7 @@ void FSWebGamepadJoystickDeviceManager::reconcile()
             unlist(pad);
             continue;
         }
-        const bool mayDuplicate = hidOpen > 0;
+        const bool mayDuplicate = hidOpen > 0 || pad.pairedHID != 0;
         if (pad.deviceID != 0 && pad.mayDuplicate != mayDuplicate)
             unlist(pad);
         pad.mayDuplicate = mayDuplicate;
@@ -262,6 +320,19 @@ void FSWebGamepadJoystickDeviceManager::gamepadState(int handle, const float * v
     if (found == _pads.end() || !values)
         return;
     Pad & pad = found->second;
+    // A button press or release, for pairing (pair()).
+    if (pad.buttonChange == 0 &&
+        pad.lastValues.size() == static_cast<size_t>(buttonCount * 2 + axisCount))
+    {
+        for (int index = 0; index < buttonCount; ++index)
+        {
+            if (values[index * 2 + 1] != pad.lastValues[static_cast<size_t>(index * 2 + 1)])
+            {
+                pad.buttonChange = emscripten_get_now();
+                break;
+            }
+        }
+    }
     // Keep the latest values, so a controller listed later starts from them.
     const size_t count = static_cast<size_t>(buttonCount * 2 + axisCount);
     if (pad.lastValues.size() != count)

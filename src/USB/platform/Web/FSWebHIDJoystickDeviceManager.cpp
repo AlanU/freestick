@@ -27,6 +27,7 @@
 #include "USB/platform/Web/FSWebHIDJoystickDeviceManager.h"
 #include "USB/common/FSUSBJoyStickInputElement.h"
 #include "../src/3rdParty/EELog/src/EELog.h"
+#include <cmath>
 #include <emscripten.h>
 
 using namespace freestick;
@@ -84,33 +85,59 @@ void FSWebHIDJoystickDeviceManager::updateEvents(idNumber joystickDeviceID, FSUS
     FSUSBJoystickDeviceManager::updateEvents(joystickDeviceID, elementDevice, elementValue);
 }
 
+bool FSWebHIDJoystickDeviceManager::hasMapping(vendorIDType vendorID, productIDType productID) const
+{
+    // Lookups with operator[] leave empty entries behind, so a mapping
+    // counts only when it has at least one control.
+    const deviceID vendorProductID = createVPId(vendorID, productID);
+    const auto digital = _usageMapToInputEvent.find(vendorProductID);
+    if (digital != _usageMapToInputEvent.end() && !digital->second.empty())
+        return true;
+    const auto range = _usageMapToInputRangeEvent.find(vendorProductID);
+    if (range != _usageMapToInputRangeEvent.end())
+    {
+        for (const auto & control : range->second)
+        {
+            if (!control.second.empty())
+                return true;
+        }
+    }
+    return false;
+}
+
+int FSWebHIDJoystickDeviceManager::buttonsChangedNear(double time, double window) const
+{
+    int changed = 0;
+    for (const auto & entry : _devices)
+    {
+        const Device & device = entry.second;
+        if (std::fabs(device.buttonChange - time) <= window ||
+            std::fabs(device.previousButtonChange - time) <= window)
+        {
+            if (changed != 0)
+                return -1;
+            changed = entry.first;
+        }
+    }
+    return changed;
+}
+
+bool FSWebHIDJoystickDeviceManager::isOpen(int handle) const
+{
+    return _devices.find(handle) != _devices.end();
+}
+
+bool FSWebHIDJoystickDeviceManager::isMapped(int handle) const
+{
+    const auto found = _devices.find(handle);
+    return found != _devices.end() && hasMapping(found->second.vendorID, found->second.productID);
+}
+
 unsigned int FSWebHIDJoystickDeviceManager::countDevices(vendorIDType vendorID, productIDType productID,
                                                          bool mappedOnly) const
 {
-    if (mappedOnly)
-    {
-        // Lookups with operator[] leave empty entries behind, so a mapping
-        // counts only when it has at least one control.
-        const deviceID vendorProductID = createVPId(vendorID, productID);
-        bool mapped = false;
-        const auto digital = _usageMapToInputEvent.find(vendorProductID);
-        if (digital != _usageMapToInputEvent.end() && !digital->second.empty())
-            mapped = true;
-        const auto range = _usageMapToInputRangeEvent.find(vendorProductID);
-        if (!mapped && range != _usageMapToInputRangeEvent.end())
-        {
-            for (const auto & control : range->second)
-            {
-                if (!control.second.empty())
-                {
-                    mapped = true;
-                    break;
-                }
-            }
-        }
-        if (!mapped)
-            return 0;
-    }
+    if (mappedOnly && !hasMapping(vendorID, productID))
+        return 0;
     unsigned int count = 0;
     for (const auto & entry : _devices)
     {
@@ -270,7 +297,20 @@ void FSWebHIDJoystickDeviceManager::inputReport(int handle, int reportID, const 
             }
         }
         if (element->getValue() != current)
+        {
+            // Buttons and the hat switch, for pairing browser gamepads.
+            const idNumber page = field.elementID >> 16;
+            if (page == 0x09 || field.elementID == 0x10039)
+            {
+                const double now = emscripten_get_now();
+                if (now != device.buttonChange)
+                {
+                    device.previousButtonChange = device.buttonChange;
+                    device.buttonChange = now;
+                }
+            }
             updateEvents(device.deviceID, element, current);
+        }
     }
 }
 

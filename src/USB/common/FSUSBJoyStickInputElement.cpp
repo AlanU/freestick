@@ -134,6 +134,19 @@ void FSUSBJoyStickInputElement::setValue(minMaxNumber newValue)
     if(_useLastValueStack ) {_lastValueStack.push(_value);}
 }
 
+void FSUSBJoyStickInputElement::updateUsesLastValueStack()
+{
+    _useLastValueStack = _usbDeviceManager != NULL &&
+            _usbDeviceManager->doesElementHaveDeviceInputForValue(_vendorID,_productID,getJoystickID(),LastValueUp);
+    if(!_useLastValueStack)
+    {
+        while(!_lastValueStack.empty())
+        {
+            _lastValueStack.pop();
+        }
+    }
+}
+
 FSUSBJoyStickInputElement::FSUSBJoyStickInputElement(idNumber id,  idNumber parentID, minMaxNumber elementMin, minMaxNumber elementMax ,vendorIDType vendorID,productIDType productID,FSUSBDeviceManager & _manager,physicalValueNumber currentValue,minMaxNumber buttonNumber):FSUSBDevice(id,vendorID,productID)
 {
     _buttonNumber = buttonNumber;

@@ -122,6 +122,20 @@ void FSMultJoystickDeviceManger::addMapping(idNumber deviceID,idNumber controlID
      {manager->addMapping(deviceID,controlID, deviceInput);});
 }
 
+void FSMultJoystickDeviceManger::addMapping(vendorIDType vendorUSBID, productIDType productUSBID, idNumber controlUSBID, minMaxNumber min, minMaxNumber max, FSDeviceInput deviceInput, FSEventAction action)
+{
+     std::for_each(managers.begin(),managers.end(),
+                   [=](unique_ptr_of_managers &manager)
+     {manager->addMapping(vendorUSBID, productUSBID, controlUSBID, min, max, deviceInput, action);});
+}
+
+void FSMultJoystickDeviceManger::removeMappings(vendorIDType vendorUSBID, productIDType productUSBID)
+{
+     std::for_each(managers.begin(),managers.end(),
+                   [=](unique_ptr_of_managers &manager)
+     {manager->removeMappings(vendorUSBID, productUSBID);});
+}
+
 FSUSBElementInfoMap FSMultJoystickDeviceManger::lookUpDeviceInputFromID(idNumber deviceID, idNumber controlID, minMaxNumber min, minMaxNumber max,physicalValueNumber value)
 {
     managerType * managerForDevice = findManagerForDevice(deviceID);

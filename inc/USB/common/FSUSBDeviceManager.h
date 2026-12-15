@@ -108,6 +108,8 @@ const uint32_t MIFIVenderID = 273;
         virtual bool doesDeviceHaveDeviceInputForValue(vendorIDType vendorUSBID, productIDType productUSBID ,FSDeviceInput inputToLookFor,physicalValueNumber value );
         virtual bool doesDeviceHaveDeviceInputForValue(idNumber deviceID,FSDeviceInput inputToLookFor,  physicalValueNumber value );
         virtual bool findInputInRangeMap(deviceID vendorProductID, FSDeviceInput inputToLookFor);
+        //connected devices with these IDs update what their elements decided from the mapping
+        void updateDevicesForMappingChange(vendorIDType vendorUSBID, productIDType productUSBID);
 
     public:
 
@@ -116,6 +118,10 @@ const uint32_t MIFIVenderID = 273;
         //void addMappingForButton(unsigned int vendorUSBID,unsigned int productUSBID,unsigned int controlUSBID,FSDeviceInput deviceInput);
         void addMapping(vendorIDType vendorUSBID, productIDType productUSBID, idNumber controlUSBID,FSDeviceInput deviceInput);
         void addMapping(idNumber deviceID, idNumber controlID, FSDeviceInput deviceInput);
+        //add or replace the mapping of the values min..max of an element (sticks, triggers, hat switch values)
+        void addMapping(vendorIDType vendorUSBID, productIDType productUSBID, idNumber controlUSBID, minMaxNumber min, minMaxNumber max, FSDeviceInput deviceInput, FSEventAction action);
+        //remove every mapping of a vendor and product, built in ones included, so a new mapping can replace it
+        void removeMappings(vendorIDType vendorUSBID, productIDType productUSBID);
         //FSUSBElementInfoMap lookUpDeviceInputFromID(unsigned int deviceID, unsigned int controlID);
         virtual FSUSBElementInfoMap lookUpDeviceInputFromID(idNumber deviceID, idNumber controlID, minMaxNumber min, minMaxNumber max,physicalValueNumber value);
         virtual FSUSBElementInfoMap lookUpDeviceInputFromUSBID( vendorIDType vendorUSBID, productIDType productUSBID , idNumber controlID, minMaxNumber min, minMaxNumber max, physicalValueNumber value, bool forceAnalogLookup = false);

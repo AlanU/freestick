@@ -52,6 +52,8 @@ namespace freestick {
         //add or replace mapping
          void addMapping(vendorIDType vendorUSBID,productIDType productUSBID, idNumber controlUSBID,FSDeviceInput deviceInput);
          void addMapping(idNumber deviceID, idNumber controlID,FSDeviceInput deviceInput);
+         void addMapping(vendorIDType vendorUSBID,productIDType productUSBID, idNumber controlUSBID, minMaxNumber min, minMaxNumber max, FSDeviceInput deviceInput, FSEventAction action);
+         void removeMappings(vendorIDType vendorUSBID,productIDType productUSBID);
          FSUSBElementInfoMap lookUpDeviceInputFromID(idNumber deviceID, idNumber controlID, minMaxNumber min, minMaxNumber max,physicalValueNumber value);
          FSUSBElementInfoMap infoMapForInputType(vendorIDType vendorUSBID, productIDType productUSBID ,FSDeviceInput inputToLookFor );
 

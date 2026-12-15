@@ -114,6 +114,22 @@ namespace freestick
          */
         void reconcile();
 
+        /**
+         * Pairs browser gamepads with the WebHID controller they are, for
+         * gamepads without IDs and for identical controllers, which IDs
+         * cannot tell apart (reconcile() handles the rest by ID). A press changes the buttons of both copies of one
+         * controller at almost the same time, so each time a gamepad's
+         * buttons change, the WebHID controller whose buttons or hat changed
+         * within pairWindow milliseconds (if exactly one did) is evidence.
+         * pairMatches times in a row the same controller pairs them; as many
+         * changes in a row without it undo the pairing. A paired gamepad is
+         * hidden while its WebHID controller is open and mapped, and marked
+         * mayDuplicateHIDDevice while it is not mapped.
+         */
+        void pair();
+        static constexpr double pairWindow = 80;
+        static const int pairMatches = 3;
+
     private:
         struct Pad
         {
@@ -129,6 +145,14 @@ namespace freestick
             bool mayDuplicate;  // as listed
             bool seen;          // first values received
             std::vector<float> lastValues;
+            // Pairing by input (pair()): when the buttons changed (0 when
+            // no change waits), the WebHID controller (handle) seen with it,
+            // how often in a row, and the paired controller (0: none).
+            double buttonChange = 0;
+            int candidate = 0;
+            int matches = 0;
+            int mismatches = 0;
+            int pairedHID = 0;
         };
         void list(int handle, Pad & pad);
         void unlist(Pad & pad);

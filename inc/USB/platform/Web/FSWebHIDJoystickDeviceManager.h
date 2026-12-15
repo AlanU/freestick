@@ -64,6 +64,19 @@ namespace freestick
         unsigned int countDevices(vendorIDType vendorID, productIDType productID,
                                   bool mappedOnly = false) const;
 
+        /// The open controller (its handle) whose buttons or hat switch
+        /// changed within window milliseconds of time (emscripten_get_now()):
+        /// 0 when none did, -1 when several did. Sticks, triggers and vendor
+        /// data are not counted: they change without a press. Used to pair
+        /// browser gamepads that have no IDs (see
+        /// FSWebGamepadJoystickDeviceManager::pair()).
+        int buttonsChangedNear(double time, double window) const;
+        /// Whether the controller with this handle is open.
+        bool isOpen(int handle) const;
+        /// Whether the controller with this handle is open and FreeStick has
+        /// a mapping for its vendor and product ID.
+        bool isMapped(int handle) const;
+
         /// The manager the browser glue talks to, or nullptr.
         static FSWebHIDJoystickDeviceManager * active();
 
@@ -100,7 +113,12 @@ namespace freestick
             vendorIDType vendorID;
             productIDType productID;
             std::vector<Field> fields;
+            // When a button or the hat switch last changed, and the time
+            // before (emscripten_get_now(), milliseconds).
+            double buttonChange = -1e9;
+            double previousButtonChange = -1e9;
         };
+        bool hasMapping(vendorIDType vendorID, productIDType productID) const;
         std::map<int, Device> _devices;
         std::vector<uint8_t> _buffer;
     };
