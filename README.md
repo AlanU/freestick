@@ -2,11 +2,11 @@
 
 **A cross-platform game controller and joystick library for C++11.**
 
-FreeStick finds game controllers, follows them as they connect and disconnect, and reports their buttons, sticks, triggers and D-pads as named inputs (A, B, left stick X, D-pad up and so on) through one listener interface on every platform. Underneath, it uses each platform's own controller API, and for HID controllers it translates raw HID elements into named inputs with built-in mappings that you can extend or replace at runtime.
+FreeStick reads game controllers with one API on every platform. Your code gets connect and disconnect events and named inputs, such as the A button or the left stick, whatever the controller or operating system.
 
 FreeStick has no dependencies beyond the platform SDK and is licensed under the [zlib license](#license).
 
-> **Status:** alpha. The API may still change. The web backend is experimental.
+> **Status:** macOS, iOS, tvOS, Android and Windows are stable. Linux and the web are in alpha.
 
 ## Features
 
@@ -23,12 +23,12 @@ FreeStick has no dependencies beyond the platform SDK and is licensed under the 
 
 | Platform | Controller APIs | Status |
 |---|---|---|
-| macOS | IOHID (HID controllers), GameController (MFi controllers) | Alpha |
-| iOS, tvOS | GameController (MFi controllers) | Alpha; the iOS Simulator uses the NULL backend |
-| Android, Fire TV | Android input devices, through a Java/JNI bridge | Alpha |
-| Windows | XInput and DirectInput | Alpha |
-| Web (WebAssembly) | WebHID and the Gamepad API, built with Emscripten | Experimental |
-| Linux | None yet: builds with the NULL backend | Builds |
+| macOS | IOHID (HID controllers), GameController (MFi controllers) | Stable |
+| iOS, tvOS | GameController (MFi controllers) | Stable; the iOS Simulator uses the NULL backend |
+| Android, Fire TV | Android input devices, through a Java/JNI bridge | Stable |
+| Windows | XInput and DirectInput | Stable |
+| Web (WebAssembly) | WebHID and the Gamepad API, built with Emscripten | Alpha |
+| Linux | NULL backend for now (no controller input yet) | Alpha |
 
 On any other platform FreeStick builds with a NULL backend, so code that uses it still compiles and runs, without controllers.
 
@@ -132,7 +132,7 @@ On the HID backends (macOS IOHID and WebHID), add or replace mappings at runtime
 
 The built-in HID mappings describe each controller's own HID reports as macOS sees them. On Windows, FreeStick reads Xbox-style controllers through XInput rather than HID.
 
-## Web backend (experimental)
+## Web backend (alpha)
 
 The web backend reads controllers two ways and lists each controller once where it can:
 
@@ -180,7 +180,7 @@ Pages must be served over HTTPS or from `localhost`. Linking requirements are in
 
 - Any controller the operating system supports
 
-**Web (experimental)**
+**Web (alpha)**
 
 - Logitech F310 in DirectInput mode through WebHID, in Chrome on macOS and Windows
 - Any controller the browser lists through the Gamepad API with its standard layout; others are listed with unmapped buttons and axes
