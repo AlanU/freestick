@@ -25,6 +25,7 @@
    3. This notice may not be removed or altered from any source distribution.
 **************************************************************************/
 #include "USB/platform/Web/FSWebHIDJoystick.h"
+#include <algorithm>
 #include <emscripten.h>
 
 using namespace freestick;
@@ -33,6 +34,9 @@ namespace
 {
     // The same length as the GameController backend's haptic pattern.
     const int rumbleMilliseconds = 2000;
+    const unsigned int dualRumble =
+        FSVibrationStrength | FSVibrationSeparateMotors | FSVibrationDuration | FSVibrationStop;
+    double strength(float value) { return std::min(1.0f, std::max(0.0f, value)); }
 }
 
 FSWebHIDJoystick::FSWebHIDJoystick(idNumber joyStickID, int handle, vendorIDType vendorID,
@@ -61,6 +65,25 @@ void FSWebHIDJoystick::vibrate() const
                _rumbleGamepad, rumbleMilliseconds);
     else if (_browserRumble)
         EM_ASM({ Module['freestickWebHID']['vibrate']($0, $1); }, _handle, rumbleMilliseconds);
+}
+
+unsigned int FSWebHIDJoystick::getVibrationSupport() const
+{
+    return getForceFeedbackSupport() ? dualRumble : FSVibrationNone;
+}
+
+bool FSWebHIDJoystick::vibrateMotors(float weakMotor, float strongMotor,
+                                     unsigned int durationMilliseconds) const
+{
+    if (durationMilliseconds == 0 || !getForceFeedbackSupport())
+        return false;
+    if (_rumbleGamepad != 0)
+        EM_ASM({ if (Module['freestickGamepad']) Module['freestickGamepad']['vibrate']($0, $1, $2, $3); },
+               _rumbleGamepad, durationMilliseconds, strength(weakMotor), strength(strongMotor));
+    else
+        EM_ASM({ Module['freestickWebHID']['vibrate']($0, $1, $2, $3); }, _handle,
+               durationMilliseconds, strength(weakMotor), strength(strongMotor));
+    return true;
 }
 
 void FSWebHIDJoystick::stopVibrate() const

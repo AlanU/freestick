@@ -45,6 +45,10 @@ namespace freestick
         /// the glue logs a warning and nothing plays.
         void vibrate() const override;
         void stopVibrate() const override;
+        /// The Gamepad API's dual rumble: both motors, a duration and a stop
+        /// (browsers may cap the duration; Chrome plays at most 5 seconds).
+        unsigned int getVibrationSupport() const override;
+        bool vibrateMotors(float weakMotor, float strongMotor, unsigned int durationMilliseconds) const override;
 
         /// Rumble through this browser gamepad (the Gamepad API glue's
         /// handle): the same controller, paired by

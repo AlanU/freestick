@@ -28,6 +28,7 @@ and must not be misrepresented as being the original software.
 package org.freestick;
 
 import android.hardware.input.InputManager;
+import android.os.Build;
 import android.util.Log;
 import android.view.InputDevice;
 import android.view.KeyEvent;
@@ -54,6 +55,26 @@ public class FreestickDeviceManager implements InputManager.InputDeviceListener 
 
     public native boolean gamepadDeviceUpdate(int deviceid, int code, int type, float value,
             int min, int max);
+
+    // Altered (2026-12): the same, with when Android received the input
+    // (CLOCK_MONOTONIC nanoseconds) and the resolution of that time.
+    public native boolean gamepadDeviceUpdateTimed(int deviceid, int code, int type, float value,
+            int min, int max, long eventTimeNanos, int resolutionNanos);
+
+    // Nanosecond event times exist for motion events from API 34; below that,
+    // and for key events, the time is in milliseconds.
+    private static long motionEventNanos(MotionEvent event, int historyPos) {
+        if (Build.VERSION.SDK_INT >= 34) {
+            return historyPos < 0 ? event.getEventTimeNanos()
+                    : event.getHistoricalEventTimeNanos(historyPos);
+        }
+        return (historyPos < 0 ? event.getEventTime()
+                : event.getHistoricalEventTime(historyPos)) * 1000000L;
+    }
+
+    private static int motionEventResolutionNanos() {
+        return Build.VERSION.SDK_INT >= 34 ? 1 : 1000000;
+    }
 
     public native void updateJoystickConnectedStatus();
 
@@ -223,13 +244,15 @@ public class FreestickDeviceManager implements InputManager.InputDeviceListener 
             float axis = FreestickDeviceManager.getCenteredAxis(event, eventDevice, motion_axis,
                     hIndex);
             // if (axis != 0) {
-            gamepadDeviceUpdate(event.getDeviceId(), motion_axis, 3, axis, -1, 1);
+            gamepadDeviceUpdateTimed(event.getDeviceId(), motion_axis, 3, axis, -1, 1,
+                    motionEventNanos(event, hIndex), motionEventResolutionNanos());
             // }
         } else {
             final float value = hIndex < 0 ? event.getAxisValue(motion_axis) : event
                     .getHistoricalAxisValue(motion_axis, hIndex);
 
-            gamepadDeviceUpdate(event.getDeviceId(), motion_axis, 3, value, -1, 1);
+            gamepadDeviceUpdateTimed(event.getDeviceId(), motion_axis, 3, value, -1, 1,
+                    motionEventNanos(event, hIndex), motionEventResolutionNanos());
 
         }
         return true;
@@ -294,7 +317,8 @@ public class FreestickDeviceManager implements InputManager.InputDeviceListener 
             }
             float value = event.getAction();
             int code = event.getKeyCode();
-            boolean handled = gamepadDeviceUpdate(event.getDeviceId(), code, 2, value, 0, 1);
+            boolean handled = gamepadDeviceUpdateTimed(event.getDeviceId(), code, 2, value, 0, 1,
+                    event.getEventTime() * 1000000L, 1000000);
             if (handled) {
                 return true;
             }

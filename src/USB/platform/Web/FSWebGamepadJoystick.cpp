@@ -25,6 +25,7 @@
    3. This notice may not be removed or altered from any source distribution.
 **************************************************************************/
 #include "USB/platform/Web/FSWebGamepadJoystick.h"
+#include <algorithm>
 #include <emscripten.h>
 
 using namespace freestick;
@@ -33,6 +34,7 @@ namespace
 {
     // The same length as the other backends' rumble pattern.
     const int rumbleMilliseconds = 2000;
+    double strength(float value) { return std::min(1.0f, std::max(0.0f, value)); }
 }
 
 FSWebGamepadJoystick::FSWebGamepadJoystick(idNumber joyStickID, int handle, bool identified,
@@ -83,6 +85,23 @@ void FSWebGamepadJoystick::vibrate() const
 {
     if (getForceFeedbackSupport())
         EM_ASM({ Module['freestickGamepad']['vibrate']($0, $1); }, _handle, rumbleMilliseconds);
+}
+
+unsigned int FSWebGamepadJoystick::getVibrationSupport() const
+{
+    return getForceFeedbackSupport()
+               ? FSVibrationStrength | FSVibrationSeparateMotors | FSVibrationDuration | FSVibrationStop
+               : FSVibrationNone;
+}
+
+bool FSWebGamepadJoystick::vibrateMotors(float weakMotor, float strongMotor,
+                                         unsigned int durationMilliseconds) const
+{
+    if (durationMilliseconds == 0 || !getForceFeedbackSupport())
+        return false;
+    EM_ASM({ Module['freestickGamepad']['vibrate']($0, $1, $2, $3); }, _handle, durationMilliseconds,
+           strength(weakMotor), strength(strongMotor));
+    return true;
 }
 
 void FSWebGamepadJoystick::stopVibrate() const

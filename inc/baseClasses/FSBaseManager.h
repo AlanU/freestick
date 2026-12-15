@@ -114,7 +114,12 @@ namespace freestick
         std::vector<IFSJoystickListener *> allJoystickListeners;
         IFSDeviceIDCreator * _devicIDCreator; //if not null called to get next decice id from
         std::vector<std::pair<FreeStickEventType,IFSJoystickListener * > > _listenersToCleanUp;
+        FSTimestamp _sourceTimestamp;
     protected:
+        /// Source time of the platform input a backend is reporting: input
+        /// events created until the next call carry it. Backends set it before
+        /// they report one platform input and reset it (FSTimestamp()) after.
+        void setSourceTimestamp(const FSTimestamp & timestamp) {_sourceTimestamp = timestamp;}
         std::unordered_map<unsigned int, FSBaseDevice * > deviceMap;
         //void ListenForAllJoysticks(IFSJoystickListener & listener){ ListenForJoystick(listener,0,AllInputs);}
       //  void UnListenForAllJoysticks(IFSJoystickListener & listener){ UnListenForJoystick(listener,0,AllInputs);}

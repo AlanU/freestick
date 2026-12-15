@@ -509,7 +509,8 @@ int FSWebGamepadJoystickDeviceManager::replacedHID(const Pad & pad) const
     return _hid->hasXInputLayout(pad.pairing) ? pad.pairing : 0;
 }
 
-void FSWebGamepadJoystickDeviceManager::gamepadState(int handle, const float * values, int buttonCount, int axisCount)
+void FSWebGamepadJoystickDeviceManager::gamepadState(int handle, const float * values, int buttonCount, int axisCount,
+                                                     double timestamp)
 {
     std::map<int, Pad>::iterator found = _pads.find(handle);
     if (found == _pads.end() || !values)
@@ -538,7 +539,12 @@ void FSWebGamepadJoystickDeviceManager::gamepadState(int handle, const float * v
     for (size_t index = 0; index < count; ++index)
         pad.lastValues[index] = values[index];
     if (pad.deviceID != 0)
+    {
+        // When the browser last updated the gamepad's state.
+        setSourceTimestamp(browserTimestamp(timestamp, FSTimestampPolledSample));
         apply(pad, values, buttonCount, axisCount);
+        setSourceTimestamp(FSTimestamp());
+    }
 }
 
 void FSWebGamepadJoystickDeviceManager::apply(Pad & pad, const float * values, int buttonCount, int axisCount)
@@ -618,12 +624,13 @@ extern "C"
         return 0;
     }
 
-    EMSCRIPTEN_KEEPALIVE int freestick_gamepad_state(int handle, const float * values, int buttonCount, int axisCount)
+    EMSCRIPTEN_KEEPALIVE int freestick_gamepad_state(int handle, const float * values, int buttonCount, int axisCount,
+                                                     double timestamp)
     {
         FSWebGamepadJoystickDeviceManager * manager = FSWebGamepadJoystickDeviceManager::active();
         if (!manager)
             return -1;
-        manager->gamepadState(handle, values, buttonCount, axisCount);
+        manager->gamepadState(handle, values, buttonCount, axisCount, timestamp);
         return 0;
     }
 }

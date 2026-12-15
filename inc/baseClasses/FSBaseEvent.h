@@ -27,6 +27,7 @@ and must not be misrepresented as being the original software.
 
 #pragma once
 #include "../Interfaces/IFSEvent.h"
+#include "../common/FSTimestamp.h"
 
 namespace freestick
 {
@@ -37,6 +38,7 @@ namespace freestick
         idNumber _deviceID;
         FreeStickEventType _eventType;
         FSEventAction _eventAction;
+        FSTimestamp _sourceTimestamp;
     protected:
         FSBaseEvent();
     public:
@@ -46,6 +48,10 @@ namespace freestick
          virtual FSEventAction getEventAction() {return _eventAction;}
          virtual FreeStickEventType getEventType() {return _eventType;}
          unsigned int getDeviceID() const {return _deviceID;}
+         /// When the platform received the input, on the platform's clock
+         /// (getTimeStamp() is wall-clock seconds when FreeStick made the event).
+         const FSTimestamp & getSourceTimestamp() const {return _sourceTimestamp;}
+         void setSourceTimestamp(const FSTimestamp & timestamp) {_sourceTimestamp = timestamp;}
     };
 
 }

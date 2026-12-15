@@ -83,6 +83,9 @@ namespace freestick
         FSDeviceType getClassType() const override {return FSMFIJoystickType;}
         void createEngine(const void * contollerToCreateEngine);
         void vibrate() const override;
+        void stopVibrate() const override;
+        unsigned int getVibrationSupport() const override;
+        bool vibrateMotors(float weakMotor, float strongMotor, unsigned int durationMilliseconds) const override;
     protected:
         void addButtonElement(unsigned int buttonID);
         void addElement(unsigned int buttonID,minMaxNumber min,minMaxNumber max,physicalValueNumber currentValue);

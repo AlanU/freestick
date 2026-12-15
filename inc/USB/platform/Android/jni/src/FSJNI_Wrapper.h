@@ -29,6 +29,7 @@ and must not be misrepresented as being the original software.
 
 #include <jni.h>
 #include <android/log.h>
+#include "common/FSTimestamp.h"
 #ifdef FS_LOGGING
 #define FS_LOGI(...) ((void)__android_log_print(ANDROID_LOG_INFO, "native-activity", __VA_ARGS__))
 #define FS_LOGW(...) ((void)__android_log_print(ANDROID_LOG_WARN, "native-activity", __VA_ARGS__))
@@ -78,6 +79,8 @@ extern "C" {
     JNIEXPORT void JNICALL Java_org_freestick_FreestickDeviceManager_gamepadWasRemoved(JNIEnv *env, jobject thisObj,jint HID_ID);
     // Altered (2026-12): returns jboolean to match the Java declaration.
     JNIEXPORT jboolean JNICALL Java_org_freestick_FreestickDeviceManager_gamepadDeviceUpdate(JNIEnv *env, jobject thisObj,jint deviceid,jint code,jint type,jfloat value,jint min,jint max);
+    // Altered (2026-12): the same, with when Android received the input.
+    JNIEXPORT jboolean JNICALL Java_org_freestick_FreestickDeviceManager_gamepadDeviceUpdateTimed(JNIEnv *env, jobject thisObj,jint deviceid,jint code,jint type,jfloat value,jint min,jint max,jlong eventTimeNanos,jint resolutionNanos);
     JNIEXPORT void JNICALL Java_org_freestick_FreestickDeviceManager_updateJoystickConnectedStatus(JNIEnv *env, jobject thisObj );
 #ifdef __cplusplus
 }
@@ -87,7 +90,8 @@ public:
     virtual void gamepadWasAddedFromJINBridge(int hid_id,JavaVM * jvm) = 0;
     virtual void gamepadWasAddedWithInfoFromJINBridge(int hid_id,const FSAndroidDeviceInfo & info) = 0;
     virtual void gamepadWasRemovedFromJINBridge(int hid_id) = 0;
-    virtual bool gamepadWasUpdatedFromJINBridge(int deviceid,int code,JNICallBackType type,float value,int min,int max) = 0;
+    // Altered (2026-12): time is when Android received the input (unavailable when not known).
+    virtual bool gamepadWasUpdatedFromJINBridge(int deviceid,int code,JNICallBackType type,float value,int min,int max,const freestick::FSTimestamp & time) = 0;
 };
 
 // Altered (2026-12): the deregister methods were empty, so a destroyed manager
@@ -107,7 +111,7 @@ class JNIBridge
        static void deviceAdded(int hidDeviceID, const FSAndroidDeviceInfo & info);
        static void update(int hidDeviceID, UpdateType type);
        static void update(int hidDeviceID, UpdateType type,JavaVM * jvm);
-       static bool updateValue(int deviceid,int code,JNICallBackType type,float value,int min,int max);
+       static bool updateValue(int deviceid,int code,JNICallBackType type,float value,int min,int max,const freestick::FSTimestamp & time);
        static void updateJoysticks(JavaVM * jvm);
     private:
         static std::vector<IJNICallBack*> _deviceAddedCallback;

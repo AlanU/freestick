@@ -801,7 +801,20 @@ void FSUSBDeviceManager::updateDevicesForMappingChange(vendorIDType vendorUSBID,
         {
             for(auto & element : *joystick)
             {
-                element.second.updateUsesLastValueStack();
+                FSUSBJoyStickInputElement & input = element.second;
+                input.updateUsesLastValueStack();
+                // An element's dead zone is set from its mapping when it is created.
+                // Set it again when the new mapping makes it an axis, or no longer one,
+                // from its last value (the middle of its range before it reports one).
+                const minMaxNumber min = input.getMinValue();
+                const minMaxNumber max = input.getMaxValue();
+                const physicalValueNumber value = input.isIntialized() ? input.getValue()
+                    : static_cast<physicalValueNumber>((static_cast<int64_t>(min) + max) / 2);
+                const FSDeviceInput mapped = lookUpDeviceInputFromUSBID(vendorUSBID,productUSBID,input.getJoystickID(),min,max,value).getDeviceInput();
+                if((FS_isAxis(mapped)) != input.getNeedsDeadZone())
+                {
+                    input.recalibrate(value,min,max);
+                }
             }
         }
     }
@@ -983,20 +996,6 @@ bool FSUSBDeviceManager::findInputInRangeMap(deviceID vendorProductID ,FSDeviceI
 
 bool FSUSBDeviceManager::doesDeviceHaveDeviceInput(unsigned int vendorUSBID, unsigned int productUSBID ,FSDeviceInput inputToLookFor)
 {
-    static unsigned int  lastVendorUSBID = -1;
-    static unsigned int  lastProductUSBID = -1;
-    static FSDeviceInput lastInputToLookFor = Unknown;
-    static bool lastResult = false;
-
-    if(lastVendorUSBID == vendorUSBID && lastProductUSBID == productUSBID && lastInputToLookFor == inputToLookFor)
-    {
-        return lastResult;
-    }
-
-    lastVendorUSBID = vendorUSBID;
-    lastProductUSBID = productUSBID;
-    lastInputToLookFor = inputToLookFor;
-
     deviceID vendorProductID = createVPId(vendorUSBID,productUSBID);
     //TODO add this however right now there are no digital devices that use
     if(FS_isButtion(inputToLookFor) || FS_isDpad(inputToLookFor))
@@ -1007,31 +1006,19 @@ bool FSUSBDeviceManager::doesDeviceHaveDeviceInput(unsigned int vendorUSBID, uns
             FSDeviceInput deviceInputFound = itDigital->second;
             if(deviceInputFound == inputToLookFor)
             {
-                lastResult = true;
                 return true;
             }
         }
         if(FS_isDpad(inputToLookFor))
         {
-            bool result = findInputInRangeMap(vendorProductID,inputToLookFor);
-            if(result == true)
-            {
-                 lastResult = true;
-                 return true;
-            }
+            return findInputInRangeMap(vendorProductID,inputToLookFor);
         }
     }
     else
     {
-        bool result = findInputInRangeMap(vendorProductID,inputToLookFor);
-        if(result == true)
-        {
-             lastResult = true;
-             return true;
-        }
+        return findInputInRangeMap(vendorProductID,inputToLookFor);
     }
 
-    lastResult = false;
     return false;
 }
 

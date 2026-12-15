@@ -14,9 +14,10 @@
                       resolves to the number of controllers chosen
      announceAll()    sends every open controller to the backend again
                       (the backend calls this when it is initialized)
-     vibrate(handle, milliseconds)
+     vibrate(handle, milliseconds, weak, strong)
                       rumbles a controller through the Gamepad API
-                      (vibrationActuator); 0 milliseconds stops it
+                      (vibrationActuator); 0 milliseconds stops it. weak and
+                      strong are the motor strengths, 0 to 1 (1 if left out)
 
    Everything runs on the browser's main thread.
 **************************************************************************/
@@ -159,7 +160,7 @@
     var pointer = _freestick_webhid_buffer(data.byteLength);
     if (!pointer) return;
     HEAPU8.set(new Uint8Array(data.buffer, data.byteOffset, data.byteLength), pointer);
-    _freestick_webhid_input_report(handle, event.reportId, pointer, data.byteLength);
+    _freestick_webhid_input_report(handle, event.reportId, pointer, data.byteLength, event.timeStamp || 0);
   }
 
   async function open(device) {
@@ -206,7 +207,7 @@
     'announceAll': function () {
       handles.forEach(function (handle, device) { announce(device, handle); });
     },
-    'vibrate': function (handle, milliseconds) {
+    'vibrate': function (handle, milliseconds, weak, strong) {
       var device = null;
       handles.forEach(function (value, key) { if (value === handle) device = key; });
       if (!device) return;
@@ -223,7 +224,8 @@
       }
       var played = milliseconds > 0
           ? actuator.playEffect('dual-rumble', { startDelay: 0, duration: milliseconds,
-                                                 weakMagnitude: 1.0, strongMagnitude: 1.0 })
+                                                 weakMagnitude: weak === undefined ? 1.0 : weak,
+                                                 strongMagnitude: strong === undefined ? 1.0 : strong })
           : actuator.reset();
       Promise.resolve(played).catch(function (error) {
         console.warn('FreeStick: rumble failed on ' + device.productName + ': ' + error);

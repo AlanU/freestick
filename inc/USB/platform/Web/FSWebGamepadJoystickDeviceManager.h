@@ -87,7 +87,9 @@ namespace freestick
         void gamepadDisconnected(int handle);
         /// values: for each button its value then 1 or 0 for pressed, then
         /// each axis value.
-        void gamepadState(int handle, const float * values, int buttonCount, int axisCount);
+        /// timestamp: the gamepad's timestamp, in milliseconds on the page's
+        /// performance.now() clock (0 when the browser gives none).
+        void gamepadState(int handle, const float * values, int buttonCount, int axisCount, double timestamp);
 
         FSUSBElementInfoMap lookUpDeviceInputFromUSBID(vendorIDType vendorUSBID, productIDType productUSBID,
                                                        idNumber controlID, minMaxNumber min, minMaxNumber max,

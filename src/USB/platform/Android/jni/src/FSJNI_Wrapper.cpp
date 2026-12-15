@@ -89,7 +89,18 @@ JNIEXPORT jboolean JNICALL Java_org_freestick_FreestickDeviceManager_gamepadDevi
     FS_LOGI("JNI gamepadDeviceUpdate %i %i %f %i,%i",code,type,value,min,max);
 
 
-    return JNIBridge::updateValue(deviceid, code,static_cast<JNICallBackType> (type), value,min,max) ? JNI_TRUE : JNI_FALSE;
+    return JNIBridge::updateValue(deviceid, code,static_cast<JNICallBackType> (type), value,min,max,freestick::FSTimestamp()) ? JNI_TRUE : JNI_FALSE;
+}
+
+// Altered (2026-12): eventTimeNanos is the input's InputEvent time (CLOCK_MONOTONIC).
+JNIEXPORT jboolean JNICALL Java_org_freestick_FreestickDeviceManager_gamepadDeviceUpdateTimed(JNIEnv *env, jobject thisObj,jint deviceid,jint code,jint type,jfloat value,jint min,jint max,jlong eventTimeNanos,jint resolutionNanos)
+{
+    freestick::FSTimestamp time;
+    time.nanoseconds = eventTimeNanos;
+    time.resolutionNanoseconds = resolutionNanos > 0 ? static_cast<uint32_t>(resolutionNanos) : 0;
+    time.source = freestick::FSTimestampOSEvent;
+    time.domain = freestick::FSClockAndroidMonotonic;
+    return JNIBridge::updateValue(deviceid, code,static_cast<JNICallBackType> (type), value,min,max,time) ? JNI_TRUE : JNI_FALSE;
 }
 
 // Altered (2026-12): FreestickDeviceManager.java reads the controller's name,
@@ -143,7 +154,7 @@ JNIEXPORT void JNICALL Java_org_freestick_FreestickDeviceManager_gamepadWasRemov
 }
 
 
-bool JNIBridge::updateValue(int deviceid,int code,JNICallBackType type,float value,int min,int max)
+bool JNIBridge::updateValue(int deviceid,int code,JNICallBackType type,float value,int min,int max,const freestick::FSTimestamp & time)
 {
     bool returnValue = false;
     ++dispatchDepth;
@@ -152,7 +163,7 @@ bool JNIBridge::updateValue(int deviceid,int code,JNICallBackType type,float val
         // Altered (2026-12): every listener gets the event; `returnValue ||`
         // used to skip the rest once one had handled it.
         IJNICallBack * listener = _deviceUpdateCallback[i];
-        if(listener != nullptr && listener->gamepadWasUpdatedFromJINBridge(deviceid, code, type, value,min,max))
+        if(listener != nullptr && listener->gamepadWasUpdatedFromJINBridge(deviceid, code, type, value,min,max,time))
             returnValue = true;
     }
     endDispatch(_deviceAddedCallback, _deviceRemovedCallback, _deviceUpdateCallback);

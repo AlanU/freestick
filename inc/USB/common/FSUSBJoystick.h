@@ -33,6 +33,15 @@ and must not be misrepresented as being the original software.
 namespace freestick
 {
 typedef std::map<idNumber,FSUSBJoyStickInputElement > JoyStickElementMap ;
+    /// What vibrateMotors() can set on a controller.
+    enum FSVibrationSupport : unsigned int
+    {
+        FSVibrationNone = 0,
+        FSVibrationStrength = 1,       ///< motor strength is used
+        FSVibrationSeparateMotors = 2, ///< weak and strong motors are set separately; otherwise the stronger value is used
+        FSVibrationDuration = 4,       ///< the duration is used
+        FSVibrationStop = 8            ///< stopVibrate() ends it early
+    };
     class FSUSBJoystick : public FSUSBDevice
     {
     private:
@@ -63,6 +72,16 @@ typedef std::map<idNumber,FSUSBJoyStickInputElement > JoyStickElementMap ;
         bool getForceFeedbackSupport() const {return _forceFeedBackSupported;}
         virtual void vibrate() const {}
         virtual void stopVibrate() const {}
+        /// FSVibrationSupport flags; FSVibrationNone when vibrateMotors() does nothing.
+        virtual unsigned int getVibrationSupport() const {return FSVibrationNone;}
+        /// Rumbles the weak (high-frequency) and strong (low-frequency) motors,
+        /// strengths 0 to 1, for durationMilliseconds. Replaces a vibration
+        /// still running. Returns false if the controller cannot.
+        virtual bool vibrateMotors(float weakMotor, float strongMotor, unsigned int durationMilliseconds) const
+        {
+            (void)weakMotor; (void)strongMotor; (void)durationMilliseconds;
+            return false;
+        }
         virtual FSDeviceType getClassType() const {return FSUSBJoystickType;}
         void addInputElement(FSUSBJoyStickInputElement & element);
         JoyStickElementMap getElements() const  { return _inputElementMap; }

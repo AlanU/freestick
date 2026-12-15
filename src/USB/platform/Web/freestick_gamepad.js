@@ -10,9 +10,10 @@
      poll()           reads every gamepad and reports connections,
                       disconnections and changed values to the backend
                       (FSWebGamepadJoystickDeviceManager::update calls it)
-     vibrate(handle, milliseconds)
+     vibrate(handle, milliseconds, weak, strong)
                       rumbles a controller (vibrationActuator, where the
-                      browser has it); 0 milliseconds stops it
+                      browser has it); 0 milliseconds stops it. weak and
+                      strong are the motor strengths, 0 to 1 (1 if left out)
      parseId(id)      the vendor ID, product ID and name in a gamepad ID,
                       as the backend receives them (exposed for tests)
 
@@ -74,7 +75,7 @@
       HEAPF32[base + index * 2 + 1] = button.pressed ? 1 : 0;
     }
     for (var axis = 0; axis < axes; axis++) HEAPF32[base + buttons * 2 + axis] = pad.axes[axis];
-    _freestick_gamepad_state(handle, pointer, buttons, axes);
+    _freestick_gamepad_state(handle, pointer, buttons, axes, pad.timestamp || 0);
   }
 
   function poll() {
@@ -126,7 +127,7 @@
     'supported': pads,
     'poll': poll,
     'parseId': parseId,
-    'vibrate': function (handle, milliseconds) {
+    'vibrate': function (handle, milliseconds, weak, strong) {
       var pad = padFor(handle);
       var actuator = pad && pad.vibrationActuator;
       if (!actuator) {
@@ -135,7 +136,8 @@
       }
       var played = milliseconds > 0
           ? actuator.playEffect('dual-rumble', { startDelay: 0, duration: milliseconds,
-                                                 weakMagnitude: 1.0, strongMagnitude: 1.0 })
+                                                 weakMagnitude: weak === undefined ? 1.0 : weak,
+                                                 strongMagnitude: strong === undefined ? 1.0 : strong })
           : actuator.reset();
       Promise.resolve(played).catch(function (error) {
         console.warn('FreeStick: rumble failed: ' + error);

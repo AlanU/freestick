@@ -141,9 +141,11 @@ void FSHIDAndroidJoysickDeviceManager::init( )
 // - Events carry the element ID of the key or axis (see FSAndroidJoystick), so
 //   they match the device's element table.
 // - Hat (D-pad) state is per device and tracks the held direction; see updateHat.
-bool FSHIDAndroidJoysickDeviceManager::gamepadWasUpdatedFromJINBridge(int deviceid,int code,JNICallBackType type,float value,minMaxNumber min,minMaxNumber max)
+bool FSHIDAndroidJoysickDeviceManager::gamepadWasUpdatedFromJINBridge(int deviceid,int code,JNICallBackType type,float value,minMaxNumber min,minMaxNumber max,const FSTimestamp & time)
 {
     FS_LOGI("From C++ GamePad was updated with type %u",type);
+    // Every input from Java sets its own time, so no earlier time is left over.
+    setSourceTimestamp(time);
 
     std::map<int,elementID>::const_iterator device = _androidIDToIDMap.find(deviceid);
     if(device == _androidIDToIDMap.end())

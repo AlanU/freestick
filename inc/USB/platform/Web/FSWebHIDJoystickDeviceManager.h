@@ -27,6 +27,7 @@
 #pragma once
 #include "USB/common/FSUpdatableJoystickDeviceManager.h"
 #include "USB/platform/Web/FSWebHIDJoystick.h"
+#include <cmath>
 #include <cstdint>
 #include <map>
 #include <set>
@@ -35,6 +36,20 @@
 
 namespace freestick
 {
+    /// A browser time in milliseconds on the page's performance.now() clock,
+    /// as a source time (unavailable when the browser gives 0).
+    inline FSTimestamp browserTimestamp(double milliseconds, FSTimestampSource source)
+    {
+        FSTimestamp time;
+        if (milliseconds > 0 && std::isfinite(milliseconds))
+        {
+            time.nanoseconds = static_cast<int64_t>(milliseconds * 1e6);
+            time.source = source;
+            time.domain = FSClockBrowserPerformance;
+        }
+        return time;
+    }
+
     /**
      * Experimental browser backend (Emscripten + WebHID; Chrome and Edge).
      *
@@ -137,7 +152,9 @@ namespace freestick
                                                        physicalValueNumber value,
                                                        bool forceAnalogLookup = false) override;
         void deviceRemoved(int handle);
-        void inputReport(int handle, int reportID, const uint8_t * data, int length);
+        /// timeStamp: the report event's time, in milliseconds on the page's
+        /// performance.now() clock (0 when unknown).
+        void inputReport(int handle, int reportID, const uint8_t * data, int length, double timeStamp);
 
         enum ItemFlags { ItemConstant = 1, ItemArray = 2, ItemRange = 4 };
 

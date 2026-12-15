@@ -48,6 +48,10 @@ namespace freestick
         /// Plays a two-second dual rumble through the Gamepad API.
         void vibrate() const override;
         void stopVibrate() const override;
+        /// The Gamepad API's dual rumble: both motors, a duration and a stop
+        /// (browsers may cap the duration; Chrome plays at most 5 seconds).
+        unsigned int getVibrationSupport() const override;
+        bool vibrateMotors(float weakMotor, float strongMotor, unsigned int durationMilliseconds) const override;
 
         int getHandle() const { return _handle; }
 

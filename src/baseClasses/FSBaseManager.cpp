@@ -320,6 +320,7 @@ void FSBaseManager::inputOnDeviceChangedWithNormilzedValues(FreeStickEventType e
                                      oldValue,
                                      newValue,
                                      inputType);
+    newInputEvent.setSourceTimestamp(_sourceTimestamp);
     updateEvent(newInputEvent);
 }
 

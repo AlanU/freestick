@@ -43,7 +43,7 @@ namespace freestick
         void gamepadWasAddedFromJINBridge(int hid_id,JavaVM * jvm) override;
         void gamepadWasAddedWithInfoFromJINBridge(int hid_id,const FSAndroidDeviceInfo & info) override;
         void gamepadWasRemovedFromJINBridge(int hid_id) override;
-        bool gamepadWasUpdatedFromJINBridge(int deviceid,int code,JNICallBackType type,float value,minMaxNumber min,minMaxNumber max) override;
+        bool gamepadWasUpdatedFromJINBridge(int deviceid,int code,JNICallBackType type,float value,minMaxNumber min,minMaxNumber max,const FSTimestamp & time) override;
         void addAndroidMapping(unsigned int androidEventType,FSDeviceInput deviceInput);
         void update();
         // Altered (2026-12): answer from the Android key/axis maps and the

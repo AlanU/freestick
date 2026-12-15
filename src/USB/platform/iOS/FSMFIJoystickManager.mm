@@ -23,6 +23,29 @@ struct MFILifetime {
     NSMutableDictionary<NSValue *, GCController *> * controllers = [NSMutableDictionary new];
 };
 std::map<FSMFIJoystickDeviceManager *, std::shared_ptr<MFILifetime>> mfiLifetimes;
+// When GameController received the input it is reporting for joyStickID.
+// Handlers run on the main queue, before GameController takes the next input.
+FSTimestamp gameControllerTime(const std::unordered_map<const void *, unsigned int> & controllers, idNumber joyStickID)
+{
+    FSTimestamp time;
+    if (@available(macOS 11, iOS 14, tvOS 14, *))
+    {
+        for (const auto & entry : controllers)
+        {
+            if (entry.second != joyStickID) continue;
+            // The key is the controller, retained while it is connected.
+            GCExtendedGamepad * gamepad = ((__bridge GCController *)entry.first).extendedGamepad;
+            if (gamepad && gamepad.lastEventTimestamp > 0)
+            {
+                time.nanoseconds = static_cast<int64_t>(gamepad.lastEventTimestamp * 1e9);
+                time.source = FSTimestampOSEvent;
+                time.domain = FSClockAppleGameController;
+            }
+            break;
+        }
+    }
+    return time;
+}
 template<class F> void withMFIOwner(std::weak_ptr<MFILifetime> weak, F operation) {
     auto run = [weak, operation]() {
         auto state = weak.lock();
@@ -362,6 +385,7 @@ void FSMFIJoystickDeviceManager::updateJoystickButtons(idNumber joyStickID,idNum
     }
 
     auto map = _usageMapToInputEvent[createVPId(APPLE_VENDER_ID,MFI_PRODUCT_ID)][elementID];
+    setSourceTimestamp(gameControllerTime(_wordToIDControllerMap,joyStickID));
     inputOnDeviceChangedWithNormilzedValues(FreeStickEventType::FS_BUTTON_EVENT
                                             ,buttonEvent
                                             ,map
@@ -369,6 +393,7 @@ void FSMFIJoystickDeviceManager::updateJoystickButtons(idNumber joyStickID,idNum
                                             ,elementID,
                                             value,
                                            value );
+    setSourceTimestamp(FSTimestamp());
 
 }
 
@@ -387,6 +412,7 @@ void FSMFIJoystickDeviceManager::updateJoystickAnalog(idNumber joyStickID,idNumb
     bool forceAnalog = elementID == LTRIGGER_MFI_EID || elementID == RTRIGGER_MFI_EID;
     //TODO get old value form elemement
     auto map = lookUpDeviceInputFromUSBID(APPLE_VENDER_ID,MFI_PRODUCT_ID,elementID,forceAnalog ? 0 :-1,1,value,forceAnalog);
+    setSourceTimestamp(gameControllerTime(_wordToIDControllerMap,joyStickID));
     inputOnDeviceChangedWithNormilzedValues(FreeStickEventType::FS_AXIS_EVENT
                                             ,FSEventAction::FSInputChanged
                                             ,map.getDeviceInput()
@@ -395,6 +421,7 @@ void FSMFIJoystickDeviceManager::updateJoystickAnalog(idNumber joyStickID,idNumb
                                             ,value
                                             ,value
                                             );
+    setSourceTimestamp(FSTimestamp());
 
 }
 

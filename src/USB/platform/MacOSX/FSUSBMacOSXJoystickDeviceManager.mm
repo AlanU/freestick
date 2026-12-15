@@ -45,6 +45,7 @@ and must not be misrepresented as being the original software.
 #import <Foundation/Foundation.h>
 #include <stdexcept>
 #include <sstream>
+#include <mach/mach_time.h>
 using namespace freestick;
 
 FSUSBMacOSXJoystickDeviceManager::FSUSBMacOSXJoystickDeviceManager()
@@ -475,6 +476,14 @@ void FSUSBMacOSXJoystickDeviceManager::gamepadAction(void* inContext, IOReturn i
     }
     if(elementDevice)
     {
+       // When IOKit received the value, in Mach absolute time.
+       static const mach_timebase_info_data_t timebase = [] { mach_timebase_info_data_t info{}; mach_timebase_info(&info); return info; }();
+       FSTimestamp sourceTime;
+       sourceTime.nanoseconds = static_cast<int64_t>(IOHIDValueGetTimeStamp(value) * timebase.numer / timebase.denom);
+       sourceTime.resolutionNanoseconds = timebase.numer > timebase.denom ? timebase.numer / timebase.denom : 1;
+       sourceTime.source = FSTimestampOSEvent;
+       sourceTime.domain = FSClockAppleMachAbsolute;
+       manager->setSourceTimestamp(sourceTime);
        elementDevice->getMapping(elementValue,inputTypes);
        bool isValueVaild = elementDevice->isValueInDeadZone(elementValue);
         if(isValueVaild)
@@ -515,6 +524,7 @@ void FSUSBMacOSXJoystickDeviceManager::gamepadAction(void* inContext, IOReturn i
         }
         inputTypes.pop();
       }
+      manager->setSourceTimestamp(FSTimestamp());
     }
 
 }

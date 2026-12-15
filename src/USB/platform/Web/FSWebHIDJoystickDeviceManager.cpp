@@ -394,7 +394,7 @@ void FSWebHIDJoystickDeviceManager::deviceRemoved(int handle)
         removeDevice(const_cast<FSBaseDevice *>(getDevice(deviceID)));
 }
 
-void FSWebHIDJoystickDeviceManager::inputReport(int handle, int reportID, const uint8_t * data, int length)
+void FSWebHIDJoystickDeviceManager::inputReport(int handle, int reportID, const uint8_t * data, int length, double timeStamp)
 {
     std::map<int, Device>::iterator found = _devices.find(handle);
     if (found == _devices.end())
@@ -405,6 +405,7 @@ void FSWebHIDJoystickDeviceManager::inputReport(int handle, int reportID, const 
     if (!joystick && !device.hidden)
         return;
 
+    setSourceTimestamp(browserTimestamp(timeStamp, FSTimestampOSEvent));
     for (Field & field : device.fields)
     {
         if (field.reportID != reportID)
@@ -463,6 +464,7 @@ void FSWebHIDJoystickDeviceManager::inputReport(int handle, int reportID, const 
         if (element->getValue() != current)
             updateEvents(device.deviceID, element, current);
     }
+    setSourceTimestamp(FSTimestamp());
 }
 
 // C entry points for the browser glue (freestick_webhid.js). They return -1
@@ -497,12 +499,13 @@ extern "C"
         return 0;
     }
 
-    EMSCRIPTEN_KEEPALIVE int freestick_webhid_input_report(int handle, int reportID, const uint8_t * data, int length)
+    EMSCRIPTEN_KEEPALIVE int freestick_webhid_input_report(int handle, int reportID, const uint8_t * data, int length,
+                                                           double timeStamp)
     {
         FSWebHIDJoystickDeviceManager * manager = FSWebHIDJoystickDeviceManager::active();
         if (!manager)
             return -1;
-        manager->inputReport(handle, reportID, data, length);
+        manager->inputReport(handle, reportID, data, length, timeStamp);
         return 0;
     }
 }
