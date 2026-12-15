@@ -173,6 +173,9 @@ void FSWebHIDJoystickDeviceManager::setRumbleGamepad(int handle, int gamepadHand
     const auto found = _devices.find(handle);
     if (found == _devices.end())
         return;
+    found->second.rumbleGamepad = gamepadHandle; // kept for listing it again
+    if (found->second.hidden)
+        return;
     FSWebHIDJoystick * joystick = dynamic_cast<FSWebHIDJoystick *>(
         const_cast<FSUSBJoystick *>(getUSBJoystickDevice(found->second.deviceID)));
     if (!joystick)
@@ -181,6 +184,58 @@ void FSWebHIDJoystickDeviceManager::setRumbleGamepad(int handle, int gamepadHand
     joystick->setRumbleGamepad(gamepadHandle);
     if (joystick->getForceFeedbackSupport() != before)
         describeAgain(found->second.deviceID);
+}
+
+bool FSWebHIDJoystickDeviceManager::hasXInputLayout(int handle) const
+{
+    const auto found = _devices.find(handle);
+    return found != _devices.end() && found->second.xinputLayout;
+}
+
+void FSWebHIDJoystickDeviceManager::setHidden(int handle, bool hidden)
+{
+    const auto found = _devices.find(handle);
+    if (found == _devices.end() || found->second.hidden == hidden)
+        return;
+    Device & device = found->second;
+    device.hidden = hidden;
+    if (hidden)
+    {
+        EE_DEBUG << "WebHID controller hidden: vendor " << device.vendorID << " product "
+                 << device.productID << std::endl;
+        const idNumber deviceID = device.deviceID;
+        device.deviceID = 0;
+        removeDevice(const_cast<FSBaseDevice *>(getDevice(deviceID)));
+    }
+    else
+    {
+        EE_DEBUG << "WebHID controller listed again: vendor " << device.vendorID << " product "
+                 << device.productID << std::endl;
+        list(handle, device);
+    }
+}
+
+void FSWebHIDJoystickDeviceManager::list(int handle, Device & device)
+{
+    device.deviceID = getNextID();
+    FSWebHIDJoystick * joystick = new FSWebHIDJoystick(device.deviceID, handle, device.vendorID,
+                                                       device.productID, device.productName,
+                                                       device.forceFeedback);
+    if (device.rumbleGamepad != 0)
+        joystick->setRumbleGamepad(device.rumbleGamepad);
+    for (size_t index = 0; index < device.fields.size(); ++index)
+    {
+        Field & field = device.fields[index];
+        // The resting value is not known until the next report, which
+        // calibrates the element (see inputReport).
+        field.seen = false;
+        const minMaxNumber initial = field.logicalMin < 0 ? 0 : field.logicalMin;
+        FSUSBJoyStickInputElement element(field.elementID, device.deviceID, field.logicalMin,
+                                          field.logicalMax, device.vendorID, device.productID, *this,
+                                          initial, static_cast<minMaxNumber>(index));
+        joystick->addInputElement(element);
+    }
+    addDevice(joystick);
 }
 
 void FSWebHIDJoystickDeviceManager::describeAgain(idNumber deviceID)
@@ -237,14 +292,15 @@ void FSWebHIDJoystickDeviceManager::deviceAdded(int handle, vendorIDType vendorI
     }
 
     Device device;
-    device.deviceID = getNextID();
+    device.deviceID = 0;
     device.vendorID = vendorID;
     device.productID = productID;
-    device.name = productName ? productName : "";
+    device.productName = productName ? productName : "";
+    device.name = device.productName;
     device.name.erase(0, device.name.find_first_not_of(' '));
     device.name.erase(device.name.find_last_not_of(' ') + 1);
-    FSWebHIDJoystick * joystick = new FSWebHIDJoystick(device.deviceID, handle, vendorID, productID,
-                                                       productName ? productName : "", forceFeedback);
+    device.forceFeedback = forceFeedback;
+    device.xinputLayout = xinputLayout;
     std::map<int, uint32_t> reportBits;
     int word = 0;
     while (word + 9 <= itemWords)
@@ -287,16 +343,12 @@ void FSWebHIDJoystickDeviceManager::deviceAdded(int handle, vendorIDType vendorI
                 continue;
             }
             const idNumber elementID = createIdForElement(usage & 0xffff, usage >> 16);
-            if (joystick->findInputElement(elementID))
+            bool known = false;
+            for (const Field & other : device.fields)
+                known = known || other.elementID == elementID;
+            if (known)
                 continue; // The first field with a usage is the element.
 
-            // The resting value is not known until the first report, which
-            // calibrates the element (see inputReport).
-            const minMaxNumber initial = logicalMin < 0 ? 0 : logicalMin;
-            FSUSBJoyStickInputElement element(elementID, device.deviceID, logicalMin, logicalMax,
-                                              vendorID, productID, *this, initial,
-                                              static_cast<minMaxNumber>(device.fields.size()));
-            joystick->addInputElement(element);
             Field field;
             field.reportID = reportID;
             field.bitOffset = offset;
@@ -304,15 +356,20 @@ void FSWebHIDJoystickDeviceManager::deviceAdded(int handle, vendorIDType vendorI
             field.isSigned = logicalMin < 0;
             field.seen = false;
             field.elementID = elementID;
+            field.logicalMin = logicalMin;
+            field.logicalMax = logicalMax;
+            field.hasLast = false;
+            field.last = 0;
             device.fields.push_back(field);
         }
     }
 
     EE_DEBUG << "WebHID controller added: vendor " << vendorID << " product " << productID
              << " with " << device.fields.size() << " input fields" << std::endl;
-    _devices[handle] = device;
+    Device & added = _devices[handle];
+    added = device;
     ++_opened;
-    addDevice(joystick);
+    list(handle, added);
 }
 
 void FSWebHIDJoystickDeviceManager::deviceRemoved(int handle)
@@ -321,8 +378,10 @@ void FSWebHIDJoystickDeviceManager::deviceRemoved(int handle)
     if (found == _devices.end())
         return;
     const idNumber deviceID = found->second.deviceID;
+    const bool hidden = found->second.hidden;
     _devices.erase(found);
-    removeDevice(const_cast<FSBaseDevice *>(getDevice(deviceID)));
+    if (!hidden)
+        removeDevice(const_cast<FSBaseDevice *>(getDevice(deviceID)));
 }
 
 void FSWebHIDJoystickDeviceManager::inputReport(int handle, int reportID, const uint8_t * data, int length)
@@ -331,8 +390,9 @@ void FSWebHIDJoystickDeviceManager::inputReport(int handle, int reportID, const 
     if (found == _devices.end())
         return;
     Device & device = found->second;
-    const FSUSBJoystick * joystick = getUSBJoystickDevice(device.deviceID);
-    if (!joystick)
+    // Hidden: no joystick, but presses still count for pairing.
+    const FSUSBJoystick * joystick = device.hidden ? nullptr : getUSBJoystickDevice(device.deviceID);
+    if (!joystick && !device.hidden)
         return;
 
     for (Field & field : device.fields)
@@ -347,12 +407,34 @@ void FSWebHIDJoystickDeviceManager::inputReport(int handle, int reportID, const 
             value -= (1ll << field.bitSize);
         else if (field.isSigned && field.bitSize == 32)
             value = static_cast<int32_t>(raw);
+        const physicalValueNumber current = static_cast<physicalValueNumber>(value);
+
+        // Buttons and the hat switch, for pairing browser gamepads. The
+        // first report counts only for a button already pressed.
+        const idNumber page = field.elementID >> 16;
+        if (page == 0x09 || field.elementID == 0x10039)
+        {
+            const bool changed = field.hasLast ? field.last != current
+                                               : field.logicalMin == 0 && field.logicalMax == 1 && current != 0;
+            if (changed)
+            {
+                const double now = emscripten_get_now();
+                if (now != device.buttonChange)
+                {
+                    device.previousButtonChange = device.buttonChange;
+                    device.buttonChange = now;
+                }
+            }
+        }
+        field.hasLast = true;
+        field.last = current;
+        if (!joystick)
+            continue;
 
         FSUSBJoyStickInputElement * element =
             const_cast<FSUSBJoyStickInputElement *>(joystick->findInputElement(field.elementID));
         if (!element)
             continue;
-        const physicalValueNumber current = static_cast<physicalValueNumber>(value);
         if (!field.seen)
         {
             // The first report gives the resting value: calibrate from it and
@@ -369,20 +451,7 @@ void FSWebHIDJoystickDeviceManager::inputReport(int handle, int reportID, const 
             }
         }
         if (element->getValue() != current)
-        {
-            // Buttons and the hat switch, for pairing browser gamepads.
-            const idNumber page = field.elementID >> 16;
-            if (page == 0x09 || field.elementID == 0x10039)
-            {
-                const double now = emscripten_get_now();
-                if (now != device.buttonChange)
-                {
-                    device.previousButtonChange = device.buttonChange;
-                    device.buttonChange = now;
-                }
-            }
             updateEvents(device.deviceID, element, current);
-        }
     }
 }
 

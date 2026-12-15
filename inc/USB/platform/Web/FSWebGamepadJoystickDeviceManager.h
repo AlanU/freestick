@@ -112,7 +112,13 @@ namespace freestick
          * (every such controller is already listed through WebHID). Any
          * other gamepad is MayBeListedThroughHID while an open WebHID
          * controller that is not paired with another gamepad could be it
-         * (by IDs when it has them), and NotListedThroughHID otherwise. When
+         * (by IDs when it has them), and NotListedThroughHID otherwise.
+         * Windows' XInput HID view of a controller (see
+         * FSWebHIDJoystickDeviceManager::deviceAdded) has no mapping and
+         * lacks inputs the browser's XInput copy has: once a gamepad is
+         * paired with it by presses or IDs, the WebHID controller is hidden
+         * (FSWebHIDJoystickDeviceManager::setHidden) and the gamepad is
+         * NotListedThroughHID; when the pairing ends, both return. When
          * a listed gamepad's listing or a WebHID controller's rumble changes,
          * listeners see the controller described again (a disconnect and a
          * connect with the same ID).
@@ -184,6 +190,9 @@ namespace freestick
         int onlyHIDWithIDs(const Pad & pad) const;
         int onlyHIDNamed(int handle, const Pad & pad) const;
         bool unclaimedHID(int handle, const Pad & pad) const;
+        /// The WebHID controller with Windows' XInput HID layout this gamepad
+        /// is paired with (by presses or IDs), which reconcile() hides; or 0.
+        int replacedHID(const Pad & pad) const;
         void linkRumble(int handle, Pad & pad);
         void describeAgain(idNumber deviceID);
         void list(int handle, Pad & pad);

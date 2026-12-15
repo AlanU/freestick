@@ -441,7 +441,10 @@ void FSWebGamepadJoystickDeviceManager::reconcile()
         }
         FSWebGamepadJoystick::HIDListing listing = FSWebGamepadJoystick::NotListedThroughHID;
         if (pad.pairing != 0)
-            listing = FSWebGamepadJoystick::ListedThroughHID;
+        {
+            if (replacedHID(pad) == 0) // otherwise its WebHID copy is hidden
+                listing = FSWebGamepadJoystick::ListedThroughHID;
+        }
         else if (!pad.distinct && unclaimedHID(entry.first, pad))
             listing = FSWebGamepadJoystick::MayBeListedThroughHID;
         if (pad.deviceID == 0)
@@ -459,6 +462,25 @@ void FSWebGamepadJoystickDeviceManager::reconcile()
             describeAgain(pad.deviceID);
         }
     }
+    // Windows' XInput HID view of a paired controller is hidden: the
+    // gamepad is the full controller. Listed again when the pairing ends.
+    for (int hid = _hid->nextHandle(0); hid != 0; hid = _hid->nextHandle(hid))
+    {
+        if (!_hid->hasXInputLayout(hid))
+            continue;
+        bool replaced = false;
+        for (const auto & entry : _pads)
+            replaced = replaced || replacedHID(entry.second) == hid;
+        _hid->setHidden(hid, replaced);
+    }
+}
+
+int FSWebGamepadJoystickDeviceManager::replacedHID(const Pad & pad) const
+{
+    // Pairings by presses or IDs only: a name pairing waits for a press.
+    if (pad.pairedHID == 0 && pad.idHID == 0)
+        return 0;
+    return _hid->hasXInputLayout(pad.pairing) ? pad.pairing : 0;
 }
 
 void FSWebGamepadJoystickDeviceManager::gamepadState(int handle, const float * values, int buttonCount, int axisCount)

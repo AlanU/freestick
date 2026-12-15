@@ -92,6 +92,17 @@ namespace freestick
         /// FSWebGamepadJoystickDeviceManager; 0 undoes it. When its rumble
         /// support changes, listeners see the controller described again.
         void setRumbleGamepad(int handle, int gamepadHandle);
+        /// Whether the open controller with this handle has Windows' XInput
+        /// HID layout (see deviceAdded).
+        bool hasXInputLayout(int handle) const;
+        /// Hides the open controller with this handle from listeners, or
+        /// lists it again. A hidden controller stays open: its reports still
+        /// count for buttonsChangedNear(), and it is still counted by
+        /// isOpen(), countDevices() and the other queries. Hiding sends a
+        /// disconnect; listing it again sends a connect with a new device ID.
+        /// FSWebGamepadJoystickDeviceManager hides Windows' XInput HID view
+        /// of a controller once it is paired with the browser's XInput copy.
+        void setHidden(int handle, bool hidden);
 
         /// The manager the browser glue talks to, or nullptr.
         static FSWebHIDJoystickDeviceManager * active();
@@ -134,16 +145,26 @@ namespace freestick
             uint32_t bitOffset;
             uint32_t bitSize;
             bool isSigned;
-            bool seen; // first report received
+            bool seen; // first report received by the listed element
             idNumber elementID;
+            minMaxNumber logicalMin;
+            minMaxNumber logicalMax;
+            // The last value read, listed or hidden (for buttonChange).
+            bool hasLast;
+            physicalValueNumber last;
         };
         struct Device
         {
-            idNumber deviceID;
+            idNumber deviceID; // 0 while hidden
             vendorIDType vendorID;
             productIDType productID;
+            std::string productName; // as the browser gave it
             std::string name; // product name, surrounding spaces removed
-            std::vector<Field> fields;
+            bool forceFeedback;
+            bool xinputLayout;
+            bool hidden = false;
+            int rumbleGamepad = 0;
+            std::vector<Field> fields; // one per element, in element order
             // When a button or the hat switch last changed, and the time
             // before (emscripten_get_now(), milliseconds).
             double buttonChange = -1e9;
@@ -151,6 +172,7 @@ namespace freestick
         };
         bool hasMapping(vendorIDType vendorID, productIDType productID) const;
         void describeAgain(idNumber deviceID);
+        void list(int handle, Device & device);
         std::map<int, Device> _devices;
         // Vendor and product IDs (createVPId) seen with Windows' XInput HID
         // layout. On Windows every controller with such IDs has that layout.
