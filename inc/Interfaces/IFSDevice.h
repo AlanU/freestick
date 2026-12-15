@@ -92,6 +92,13 @@ namespace freestick {
         LastValueUp, //use to return and event of released on the last value for the device controll (used a lot in hatswitch)
         AllInputs,
         LastInput,
+        // One axis for both triggers, at rest in the middle of its range, as
+        // DirectInput and Windows' HID view of XInput controllers report
+        // them. Mapped as a range over the whole element; FreeStick reports
+        // Trigger1 and Trigger2 events for it (see
+        // FSBaseManager::combinedTriggerLevels).
+        CombinedTriggers, // the left trigger moves it toward its minimum, the right toward its maximum
+        CombinedTriggersReversed, // the left trigger moves it toward its maximum
     } FSDeviceInput;
 
     #define FS_isInputBetween(inputType,min,max)  inputType >= min && inputType < max ? true : false
@@ -99,6 +106,7 @@ namespace freestick {
     #define FS_isDpad(inputType)  FS_isInputBetween(inputType,DPadUp,LastDPad) || FS_isInputBetween(inputType,LastValueUp,AllInputs) || inputType == Unknown_Dpad
     #define FS_isAxis(inputType)  FS_isInputBetween(inputType,XAxis,LastAxis) || inputType == Unknown_Axis
     #define FS_isTrigger(inputType)  FS_isInputBetween(inputType,Trigger1,LastTrigger)
+    #define FS_isCombinedTriggers(inputType)  ((inputType) == CombinedTriggers || (inputType) == CombinedTriggersReversed)
 
     typedef enum
     {

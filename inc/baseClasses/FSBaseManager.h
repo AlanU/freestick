@@ -100,6 +100,13 @@ namespace freestick
 
 
         inline float convertRawToNormalizedRanger(double value,minMaxNumber maxValue,minMaxNumber minValue);
+        /// The two trigger levels of an axis mapped as CombinedTriggers or
+        /// CombinedTriggersReversed, from -1 (released) to 1 (pressed all
+        /// the way), as FreeStick reports other HID triggers. The axis rests
+        /// in the middle of min..max, and each trigger moves it toward one
+        /// end. atRest: the value is in the element's dead zone.
+        static void combinedTriggerLevels(FSDeviceInput combined, double value, minMaxNumber min, minMaxNumber max,
+                                          bool atRest, float & left, float & right);
        virtual void init() ;
        virtual void init(IFSDeviceIDCreator * idCreator);
 #ifdef __APPLE__
@@ -132,6 +139,12 @@ namespace freestick
         virtual void removeDevice(FSBaseDevice * device);
         virtual void inputOnDeviceChanged(FreeStickEventType eventType,FSEventAction eventAction,FSDeviceInput inputType,idNumber deviceID,idNumber deviceControlID,int newValue,int oldValue,minMaxNumber min,minMaxNumber max);
         virtual void inputOnDeviceChangedWithNormilzedValues(FreeStickEventType eventType, FSEventAction eventAction, FSDeviceInput inputType, idNumber deviceID, idNumber deviceControlID, float newValue, float oldValue);
+        /// Reports Trigger1 and Trigger2 for an element mapped as
+        /// CombinedTriggers or CombinedTriggersReversed: each trigger whose
+        /// level changed (see combinedTriggerLevels).
+        void inputOnCombinedTriggersChanged(FSDeviceInput combined, idNumber deviceID, idNumber deviceControlID,
+                                            int newValue, bool newAtRest, int oldValue, bool oldAtRest,
+                                            minMaxNumber min, minMaxNumber max);
         virtual elementID getNextID();
         void updateEvent(FSBaseEvent & event);
 

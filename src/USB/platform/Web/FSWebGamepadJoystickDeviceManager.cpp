@@ -506,7 +506,8 @@ int FSWebGamepadJoystickDeviceManager::replacedHID(const Pad & pad) const
     // Pairings by presses or IDs only: a name pairing waits for a press.
     if (pad.pairedHID == 0 && pad.idHID == 0)
         return 0;
-    return _hid->hasXInputLayout(pad.pairing) ? pad.pairing : 0;
+    // A mapped HID view is the full controller (see pair()): not hidden.
+    return _hid->hasXInputLayout(pad.pairing) && !_hid->isMapped(pad.pairing) ? pad.pairing : 0;
 }
 
 void FSWebGamepadJoystickDeviceManager::gamepadState(int handle, const float * values, int buttonCount, int axisCount,

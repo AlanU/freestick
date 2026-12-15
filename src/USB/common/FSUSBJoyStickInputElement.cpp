@@ -216,7 +216,8 @@ void FSUSBJoyStickInputElement::calibrate(physicalValueNumber currentValue, minM
     _elementMax = elementMax;
     FSDeviceInput deviceType = _usbDeviceManager->lookUpDeviceInputFromUSBID(_vendorID,_productID,getJoystickID(),_elementMin,_elementMax,currentValue).getDeviceInput();
 
-    if(FS_isAxis(deviceType) )
+    // Combined triggers rest in the middle, like a stick axis.
+    if(FS_isAxis(deviceType) || FS_isCombinedTriggers(deviceType))
    {
         if(! (currentValue == _elementMin || currentValue == _elementMax))
         {

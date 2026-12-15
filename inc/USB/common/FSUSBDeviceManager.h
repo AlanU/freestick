@@ -108,8 +108,9 @@ const uint32_t MIFIVenderID = 273;
         virtual bool doesDeviceHaveDeviceInputForValue(vendorIDType vendorUSBID, productIDType productUSBID ,FSDeviceInput inputToLookFor,physicalValueNumber value );
         virtual bool doesDeviceHaveDeviceInputForValue(idNumber deviceID,FSDeviceInput inputToLookFor,  physicalValueNumber value );
         virtual bool findInputInRangeMap(deviceID vendorProductID, FSDeviceInput inputToLookFor);
-        //connected devices with these IDs update what their elements decided from the mapping
-        void updateDevicesForMappingChange(vendorIDType vendorUSBID, productIDType productUSBID);
+        //connected devices with these IDs update what their elements decided from the mapping;
+        //runs after every addMapping and removeMappings
+        virtual void updateDevicesForMappingChange(vendorIDType vendorUSBID, productIDType productUSBID);
 
     public:
 

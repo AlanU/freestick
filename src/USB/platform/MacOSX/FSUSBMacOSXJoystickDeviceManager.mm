@@ -504,8 +504,17 @@ void FSUSBMacOSXJoystickDeviceManager::gamepadAction(void* inContext, IOReturn i
 
         FreeStickEventType eventType =  IFSEvent::getEventFromInputType(inputType.getDeviceInput());
 
+        if(FS_isCombinedTriggers(inputType.getDeviceInput()))
+        {
+            manager->inputOnCombinedTriggersChanged(inputType.getDeviceInput(),deviceID,elementDevice->getJoystickID(),
+                                                    elementDevice->getValue(),!isValueVaild,
+                                                    elementDevice->getOldValue(),
+                                                    !elementDevice->isValueInDeadZone(elementDevice->getOldValue()),
+                                                    static_cast<minMaxNumber>(IOHIDElementGetLogicalMin(element)),
+                                                    static_cast<minMaxNumber>(IOHIDElementGetLogicalMax(element)));
+        }
         //pass in FSEventMaping so we can map release vs press
-        if( eventType != FS_LAST_EVENT && inputType.getDeviceInput() != LastInput)
+        else if( eventType != FS_LAST_EVENT && inputType.getDeviceInput() != LastInput)
         {
             if(!isValueVaild)
             {

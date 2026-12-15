@@ -765,6 +765,7 @@ void FSUSBDeviceManager::addMapping(unsigned int vendorUSBID,unsigned int produc
      *need to put into correct map based on min max
      */
     _usageMapToInputEvent[createVPId(vendorUSBID,productUSBID)][controlUSBID] = deviceInput;
+    updateDevicesForMappingChange(vendorUSBID,productUSBID);
 }
 
 
@@ -811,7 +812,7 @@ void FSUSBDeviceManager::updateDevicesForMappingChange(vendorIDType vendorUSBID,
                 const physicalValueNumber value = input.isIntialized() ? input.getValue()
                     : static_cast<physicalValueNumber>((static_cast<int64_t>(min) + max) / 2);
                 const FSDeviceInput mapped = lookUpDeviceInputFromUSBID(vendorUSBID,productUSBID,input.getJoystickID(),min,max,value).getDeviceInput();
-                if((FS_isAxis(mapped)) != input.getNeedsDeadZone())
+                if((FS_isAxis(mapped) || FS_isCombinedTriggers(mapped)) != input.getNeedsDeadZone())
                 {
                     input.recalibrate(value,min,max);
                 }
@@ -984,7 +985,9 @@ bool FSUSBDeviceManager::findInputInRangeMap(deviceID vendorProductID ,FSDeviceI
        for(vItr;vItr !=  itRange->second.end(); ++vItr)
        {
           FSUSBElementInfoMap infoMapToLookThrough = *vItr;
-          if(infoMapToLookThrough.getDeviceInput() == inputToLookFor)
+          const FSDeviceInput found = infoMapToLookThrough.getDeviceInput();
+          // Combined triggers are reported as Trigger1 and Trigger2.
+          if(found == inputToLookFor || (FS_isTrigger(inputToLookFor) && FS_isCombinedTriggers(found)))
           {
               result = true;
           }

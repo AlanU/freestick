@@ -90,9 +90,10 @@ FSUSBElementInfoMap FSWebHIDJoystickDeviceManager::lookUpDeviceInputFromUSBID(
     vendorIDType vendorUSBID, productIDType productUSBID, idNumber controlID, minMaxNumber min,
     minMaxNumber max, physicalValueNumber value, bool forceAnalogLookup)
 {
-    // Windows' XInput HID layout: FreeStick's unknown button or axis, as for
-    // a controller without a mapping (vendor and product 0 have none).
-    if (_xinputLayoutIDs.count(createVPId(vendorUSBID, productUSBID)) != 0)
+    // Windows' XInput HID layout without a runtime mapping: FreeStick's
+    // unknown button or axis, as for a controller without a mapping (vendor
+    // and product 0 have none).
+    if (!usesMapping(createVPId(vendorUSBID, productUSBID)))
         return FSUSBDeviceManager::lookUpDeviceInputFromUSBID(0, 0, controlID, min, max, value,
                                                               forceAnalogLookup);
     return FSUSBDeviceManager::lookUpDeviceInputFromUSBID(vendorUSBID, productUSBID, controlID, min, max,
@@ -104,7 +105,7 @@ bool FSWebHIDJoystickDeviceManager::hasMapping(vendorIDType vendorID, productIDT
     // Lookups with operator[] leave empty entries behind, so a mapping
     // counts only when it has at least one control.
     const deviceID vendorProductID = createVPId(vendorID, productID);
-    if (_xinputLayoutIDs.count(vendorProductID) != 0)
+    if (!usesMapping(vendorProductID))
         return false;
     const auto digital = _usageMapToInputEvent.find(vendorProductID);
     if (digital != _usageMapToInputEvent.end() && !digital->second.empty())
@@ -119,6 +120,18 @@ bool FSWebHIDJoystickDeviceManager::hasMapping(vendorIDType vendorID, productIDT
         }
     }
     return false;
+}
+
+bool FSWebHIDJoystickDeviceManager::usesMapping(deviceID vendorProductID) const
+{
+    return _xinputLayoutIDs.count(vendorProductID) == 0 || _runtimeMappingIDs.count(vendorProductID) != 0;
+}
+
+void FSWebHIDJoystickDeviceManager::updateDevicesForMappingChange(vendorIDType vendorUSBID,
+                                                                  productIDType productUSBID)
+{
+    _runtimeMappingIDs.insert(createVPId(vendorUSBID, productUSBID));
+    FSUSBDeviceManager::updateDevicesForMappingChange(vendorUSBID, productUSBID);
 }
 
 int FSWebHIDJoystickDeviceManager::buttonsChangedNear(double time, double window) const

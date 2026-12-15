@@ -74,8 +74,15 @@ void FSUSBJoystickDeviceManager::updateEvents(unsigned int joystickDeviceID,FSUS
 
             FreeStickEventType eventType =  IFSEvent::getEventFromInputType(inputType.getDeviceInput());
 
+            if (FS_isCombinedTriggers(inputType.getDeviceInput())) {
+                inputOnCombinedTriggersChanged(inputType.getDeviceInput(), joystickDeviceID, elementDevice->getJoystickID(),
+                                               elementDevice->getValue(), !isValueVaild,
+                                               elementDevice->getOldValue(),
+                                               !elementDevice->isValueInDeadZone(elementDevice->getOldValue()),
+                                               elementDevice->getMinValue(), elementDevice->getMaxValue());
+            }
             //pass in FSEventMaping so we can map release vs press
-            if ( eventType != FS_LAST_EVENT && inputType.getDeviceInput() != LastInput) {
+            else if ( eventType != FS_LAST_EVENT && inputType.getDeviceInput() != LastInput) {
 
                 if (!isValueVaild) {
                     inputOnDeviceChangedWithNormilzedValues(eventType, inputType.getEventMapping(), inputType.getDeviceInput(),

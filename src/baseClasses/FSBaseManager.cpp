@@ -31,6 +31,7 @@ and must not be misrepresented as being the original software.
 #include "common/FSDeviceInputEvent.h"
 #include "common/FreeStickLog.h"
 #include <ctime>
+#include <algorithm>
 using namespace freestick;
 
 FSBaseManager::FSBaseManager()
@@ -324,6 +325,34 @@ void FSBaseManager::inputOnDeviceChangedWithNormilzedValues(FreeStickEventType e
     updateEvent(newInputEvent);
 }
 
+
+void FSBaseManager::combinedTriggerLevels(FSDeviceInput combined, double value, minMaxNumber min, minMaxNumber max,
+                                         bool atRest, float & left, float & right)
+{
+    // -1 at min, 0 in the middle (at rest), 1 at max.
+    const double range = static_cast<double>(max) - static_cast<double>(min);
+    double position = (atRest || range == 0) ? 0.0 : (value - static_cast<double>(min)) * 2.0 / range - 1.0;
+    if (combined == CombinedTriggersReversed)
+        position = -position;
+    position = std::min(1.0, std::max(-1.0, position));
+    left = static_cast<float>(std::max(0.0, -position) * 2.0 - 1.0);
+    right = static_cast<float>(std::max(0.0, position) * 2.0 - 1.0);
+}
+
+void FSBaseManager::inputOnCombinedTriggersChanged(FSDeviceInput combined, idNumber deviceID, idNumber deviceControlID,
+                                                   int newValue, bool newAtRest, int oldValue, bool oldAtRest,
+                                                   minMaxNumber min, minMaxNumber max)
+{
+    float left = -1, right = -1, oldLeft = -1, oldRight = -1;
+    combinedTriggerLevels(combined, newValue, min, max, newAtRest, left, right);
+    combinedTriggerLevels(combined, oldValue, min, max, oldAtRest, oldLeft, oldRight);
+    if (left != oldLeft)
+        inputOnDeviceChangedWithNormilzedValues(FS_TRIGGER_EVENT, FSInputChanged, Trigger1, deviceID, deviceControlID,
+                                                left, oldLeft);
+    if (right != oldRight)
+        inputOnDeviceChangedWithNormilzedValues(FS_TRIGGER_EVENT, FSInputChanged, Trigger2, deviceID, deviceControlID,
+                                                right, oldRight);
+}
 
 void FSBaseManager::inputOnDeviceChanged(FreeStickEventType eventType,FSEventAction eventAction,FSDeviceInput inputType,idNumber deviceID, idNumber deviceControlID,int newValue,int oldValue,minMaxNumber min, minMaxNumber max)
 {
