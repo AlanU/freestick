@@ -4,18 +4,19 @@
 
 FreeStick reads game controllers with one API on every supported platform. It reports connect and disconnect events and named inputs, such as the A button or the left stick.
 
-FreeStick has no dependencies beyond the platform SDK and is licensed under the [zlib license](#license).
+FreeStick powers the controller support in the GameSalad engine. It has no dependencies beyond the platform SDK and is licensed under the [zlib license](#license).
 
 > **Status:** macOS, iOS, tvOS, Android and Windows are stable. Linux and the web are in alpha.
 
 ## Features
 
-- **One API everywhere:** the same listener callbacks and input names on desktop, mobile and the web.
-- **Connect and disconnect events**, with an ID for each controller.
-- **Named inputs** (`FSDeviceInput`): face buttons, shoulders, triggers, sticks, stick buttons, D-pad, Start, Select and Home, with normalized values.
-- **Built-in mappings** for popular controllers, which can be added to or replaced at runtime on the HID backends.
-- **Automatic dead zones:** each axis learns its resting range when the controller connects.
-- **Raw access for diagnostics:** element IDs, logical ranges and raw values, including for controls a mapping does not name.
+- **Several controller APIs at once, one device list.** Most platforms have more than one way to read controllers, and each sees different ones. FreeStick runs them side by side: IOHID and GameController on macOS, XInput and DirectInput on Windows, WebHID and the Gamepad API in browsers. A modern Xbox or PlayStation controller and an older USB gamepad work together, through the same callbacks.
+- **Standardized face buttons.** Face buttons are named by position, not by their printed label: the bottom button is always `ButtonA`, the right `ButtonB`, the left `ButtonX` and the top `ButtonY`. PlayStation Cross and Xbox A both arrive as `ButtonA`, so one control scheme fits every controller.
+- **Hat switches become a D-pad.** Many HID controllers report their D-pad as a single hat switch value. FreeStick turns it into `DPadUp`, `DPadDown`, `DPadLeft` and `DPadRight` with separate press and release events.
+- **Automatic dead zones.** Each stick learns its resting range when the controller connects, so a stick that rests slightly off-centre still reads as centred, with no per-controller tuning.
+- **Hot-plug at any time.** Controllers can connect and disconnect while the application runs; each connection gets its own device ID and a connect or disconnect event.
+- **Named inputs:** shoulders, triggers, sticks, stick buttons, D-pad, Start, Select and Home, with normalized values, through one listener interface on every platform.
+- **Built-in mappings** for [many controllers](#tested-controllers).
 - **Rumble** where the platform and controller support it.
 - **Small and portable:** C++11, built with CMake, no third-party libraries.
 
@@ -24,7 +25,7 @@ FreeStick has no dependencies beyond the platform SDK and is licensed under the 
 | Platform | Controller APIs | Status |
 |---|---|---|
 | macOS | IOHID (HID controllers), GameController (MFi controllers) | Stable |
-| iOS, tvOS | GameController (MFi controllers) | Stable; the iOS Simulator uses the NULL backend |
+| iOS, tvOS | GameController (MFi controllers) | Stable |
 | Android, Fire TV | Android input devices, through a Java/JNI bridge | Stable |
 | Windows | XInput and DirectInput | Stable |
 | Web (WebAssembly) | WebHID and the Gamepad API, built with Emscripten | Alpha |
