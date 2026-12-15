@@ -473,6 +473,9 @@ void FSWebGamepadJoystickDeviceManager::gamepadState(int handle, const float * v
     {
         for (int index = 0; index < buttonCount; ++index)
         {
+            // Standard triggers and Home are not pairing evidence (see pair()).
+            if (pad.standardMapping && (index == 6 || index == 7 || index == 16))
+                continue;
             if (values[index * 2 + 1] != pad.lastValues[static_cast<size_t>(index * 2 + 1)])
             {
                 pad.buttonChange = emscripten_get_now();

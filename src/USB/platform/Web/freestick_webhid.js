@@ -66,6 +66,54 @@
     return !!(pad && pad.vibrationActuator);
   }
 
+  // The logical range of a variable field. Chrome on Windows builds report
+  // items from the Windows HID parser, not from the descriptor: button ranges
+  // arrive as 0..0, and a maximum with its top bit set (65535 in 16 bits)
+  // arrives sign-extended (-1). Neither is possible for a field that changes,
+  // so such a range is rebuilt from the field's size. Valid ranges, as Chrome
+  // reports them on macOS and Linux, are unchanged.
+  function logicalRange(item) {
+    var minimum = item.logicalMinimum, maximum = item.logicalMaximum, size = item.reportSize;
+    if (item.isConstant || item.isArray || !(size > 0 && size < 32)) return [minimum, maximum];
+    var top = Math.pow(2, size) - 1;
+    if (minimum >= 0 && maximum < 0) {
+      var unsigned = maximum + Math.pow(2, size);
+      if (unsigned >= minimum && unsigned <= top) maximum = unsigned;
+    }
+    if (minimum === 0 && maximum === 0) maximum = top;
+    return [minimum, maximum];
+  }
+
+  function onWindows() {
+    if (typeof navigator === 'undefined') return false;
+    if (navigator.userAgentData && navigator.userAgentData.platform)
+      return navigator.userAgentData.platform === 'Windows';
+    return /Windows/.test(navigator.userAgent || '');
+  }
+
+  // Whether the browser shows Windows' HID view of an XInput controller
+  // rather than the controller's own reports: on Windows, a Game Pad whose
+  // input has X, Y, Rx and Ry, a single Z (both triggers share it) and no
+  // Rz, a hat, and buttons from Button 1. Windows builds the same view for
+  // every XInput controller; FreeStick's HID mappings do not describe it.
+  function hasXInputLayout(device) {
+    if (!onWindows()) return false;
+    return device.collections.some(function (collection) {
+      if (collection.usagePage !== 0x01 || collection.usage !== 0x05) return false;
+      var usages = {}, buttonsFromOne = false;
+      (collection.inputReports || []).forEach(function (report) {
+        report.items.forEach(function (item) {
+          if (item.isConstant) return;
+          (item.usages || []).forEach(function (usage) { usages[usage] = true; });
+          if (item.isRange && item.usageMinimum === 0x90001) buttonsFromOne = true;
+        });
+      });
+      return buttonsFromOne && usages[0x10039] &&
+             usages[0x10030] && usages[0x10031] && usages[0x10033] && usages[0x10034] &&
+             usages[0x10032] && !usages[0x10035];
+    });
+  }
+
   // The input report items, in descriptor order, as the words the backend
   // expects (see FSWebHIDJoystickDeviceManager::deviceAdded).
   function itemWords(device) {
@@ -74,8 +122,9 @@
       report.items.forEach(function (item) {
         var usages = item.usages || [];
         var flags = (item.isConstant ? 1 : 0) | (item.isArray ? 2 : 0) | (item.isRange ? 4 : 0);
+        var range = logicalRange(item);
         words.push(report.reportId, flags, item.reportSize, item.reportCount,
-                   item.logicalMinimum, item.logicalMaximum,
+                   range[0], range[1],
                    item.usageMinimum || 0, item.usageMaximum || 0, usages.length);
         usages.forEach(function (usage) { words.push(usage); });
       });
@@ -100,7 +149,7 @@
     HEAP32.set(words, (pointer + nameBytes) >> 2);
     _freestick_webhid_device_added(handle, device.vendorId, device.productId,
                                    pointer, pointer + nameBytes, words.length,
-                                   canVibrate(device) ? 1 : 0);
+                                   canVibrate(device) ? 1 : 0, hasXInputLayout(device) ? 1 : 0);
   }
 
   function onInputReport(event) {

@@ -29,6 +29,7 @@
 #include "USB/platform/Web/FSWebHIDJoystick.h"
 #include <cstdint>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -104,9 +105,23 @@ namespace freestick
         /// usageMin, usageMax, usageCount, then usageCount usages. Usages are
         /// extended: (usage page << 16) | usage. Flags: see ItemFlags.
         /// forceFeedback: the browser is expected to be able to vibrate it.
+        /// xinputLayout: the browser shows Windows' HID view of an XInput
+        /// controller (X, Y, Rx, Ry, one shared trigger axis Z, buttons and a
+        /// hat), not the controller's own HID reports. FreeStick's HID
+        /// mappings describe the controllers' own reports (as macOS shows
+        /// them), so none applies: its inputs stay unmapped, and the
+        /// browser's XInput gamepad copy stays the usable device. Native
+        /// FreeStick reads these controllers through XInput on Windows too.
         void deviceAdded(int handle, vendorIDType vendorID, productIDType productID,
                          const char * productName, const int32_t * items, int itemWords,
-                         bool forceFeedback);
+                         bool forceFeedback, bool xinputLayout);
+
+        /// No mapping for a controller with Windows' XInput HID layout (see
+        /// deviceAdded); otherwise FreeStick's mapping.
+        FSUSBElementInfoMap lookUpDeviceInputFromUSBID(vendorIDType vendorUSBID, productIDType productUSBID,
+                                                       idNumber controlID, minMaxNumber min, minMaxNumber max,
+                                                       physicalValueNumber value,
+                                                       bool forceAnalogLookup = false) override;
         void deviceRemoved(int handle);
         void inputReport(int handle, int reportID, const uint8_t * data, int length);
 
@@ -137,6 +152,9 @@ namespace freestick
         bool hasMapping(vendorIDType vendorID, productIDType productID) const;
         void describeAgain(idNumber deviceID);
         std::map<int, Device> _devices;
+        // Vendor and product IDs (createVPId) seen with Windows' XInput HID
+        // layout. On Windows every controller with such IDs has that layout.
+        std::set<deviceID> _xinputLayoutIDs;
         unsigned int _opened = 0;
         std::vector<uint8_t> _buffer;
     };

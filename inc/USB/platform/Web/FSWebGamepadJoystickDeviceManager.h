@@ -133,6 +133,10 @@ namespace freestick
          *   changed within pairWindow milliseconds (if exactly one did) is
          *   evidence. pairMatches times in a row the same controller pairs
          *   them; as many changes in a row without it undo the pairing.
+         *   With the standard mapping the triggers (buttons 6 and 7) and
+         *   Home (16) are not evidence: a WebHID copy may report the
+         *   triggers as an axis and may have no Home button (Windows'
+         *   HID view of XInput controllers has neither).
          * pairMatches changes in a row with no WebHID change mark a gamepad
          * as none of the open WebHID controllers, until another one opens.
          * A paired gamepad with vibration also rumbles its WebHID copy.

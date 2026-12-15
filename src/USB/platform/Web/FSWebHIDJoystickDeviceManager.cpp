@@ -86,11 +86,26 @@ void FSWebHIDJoystickDeviceManager::updateEvents(idNumber joystickDeviceID, FSUS
     FSUSBJoystickDeviceManager::updateEvents(joystickDeviceID, elementDevice, elementValue);
 }
 
+FSUSBElementInfoMap FSWebHIDJoystickDeviceManager::lookUpDeviceInputFromUSBID(
+    vendorIDType vendorUSBID, productIDType productUSBID, idNumber controlID, minMaxNumber min,
+    minMaxNumber max, physicalValueNumber value, bool forceAnalogLookup)
+{
+    // Windows' XInput HID layout: FreeStick's unknown button or axis, as for
+    // a controller without a mapping (vendor and product 0 have none).
+    if (_xinputLayoutIDs.count(createVPId(vendorUSBID, productUSBID)) != 0)
+        return FSUSBDeviceManager::lookUpDeviceInputFromUSBID(0, 0, controlID, min, max, value,
+                                                              forceAnalogLookup);
+    return FSUSBDeviceManager::lookUpDeviceInputFromUSBID(vendorUSBID, productUSBID, controlID, min, max,
+                                                          value, forceAnalogLookup);
+}
+
 bool FSWebHIDJoystickDeviceManager::hasMapping(vendorIDType vendorID, productIDType productID) const
 {
     // Lookups with operator[] leave empty entries behind, so a mapping
     // counts only when it has at least one control.
     const deviceID vendorProductID = createVPId(vendorID, productID);
+    if (_xinputLayoutIDs.count(vendorProductID) != 0)
+        return false;
     const auto digital = _usageMapToInputEvent.find(vendorProductID);
     if (digital != _usageMapToInputEvent.end() && !digital->second.empty())
         return true;
@@ -209,10 +224,17 @@ uint8_t * FSWebHIDJoystickDeviceManager::buffer(int size)
 
 void FSWebHIDJoystickDeviceManager::deviceAdded(int handle, vendorIDType vendorID, productIDType productID,
                                                 const char * productName, const int32_t * items, int itemWords,
-                                                bool forceFeedback)
+                                                bool forceFeedback, bool xinputLayout)
 {
     if (_devices.find(handle) != _devices.end() || !items)
         return;
+    // Before the elements are created: they look up their mapping.
+    if (xinputLayout)
+    {
+        EE_DEBUG << "WebHID controller with Windows' XInput HID layout, left unmapped: vendor "
+                 << vendorID << " product " << productID << std::endl;
+        _xinputLayoutIDs.insert(createVPId(vendorID, productID));
+    }
 
     Device device;
     device.deviceID = getNextID();
@@ -377,13 +399,13 @@ extern "C"
     EMSCRIPTEN_KEEPALIVE int freestick_webhid_device_added(int handle, int vendorID, int productID,
                                                            const char * productName,
                                                            const int32_t * items, int itemWords,
-                                                           int forceFeedback)
+                                                           int forceFeedback, int xinputLayout)
     {
         FSWebHIDJoystickDeviceManager * manager = FSWebHIDJoystickDeviceManager::active();
         if (!manager)
             return -1;
         manager->deviceAdded(handle, static_cast<vendorIDType>(vendorID), static_cast<productIDType>(productID),
-                             productName, items, itemWords, forceFeedback != 0);
+                             productName, items, itemWords, forceFeedback != 0, xinputLayout != 0);
         return 0;
     }
 
