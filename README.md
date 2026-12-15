@@ -2,7 +2,7 @@
 
 **A cross-platform game controller and joystick library for C++11.**
 
-FreeStick reads game controllers with one API on every platform. Your code gets connect and disconnect events and named inputs, such as the A button or the left stick, whatever the controller or operating system.
+FreeStick reads game controllers with one API on every supported platform. It reports connect and disconnect events and named inputs, such as the A button or the left stick.
 
 FreeStick has no dependencies beyond the platform SDK and is licensed under the [zlib license](#license).
 
