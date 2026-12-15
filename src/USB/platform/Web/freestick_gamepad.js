@@ -28,19 +28,27 @@
   // Chrome and Edge: "Wireless Controller (STANDARD GAMEPAD Vendor: 054c
   // Product: 09cc)". Firefox: "54c-9cc-Wireless Controller". Other browsers
   // may give only a name; then the IDs are unknown, never guessed.
+  // xinput: the browser reads the controller through XInput on Windows
+  // ("Xbox 360 Controller (XInput STANDARD GAMEPAD)" in Chrome and Edge,
+  // "xinput" in Firefox). Browsers offer vibration for every such
+  // controller, whether it has motors or not.
   function parseId(id) {
+    var xinput = /xinput/i.test(id);
     var chrome = /Vendor:\s*([0-9a-f]{1,4})\s+Product:\s*([0-9a-f]{1,4})/i.exec(id);
     if (chrome) {
       return { identified: true, vendor: parseInt(chrome[1], 16), product: parseInt(chrome[2], 16),
-               name: id.replace(/\s*\([^()]*\)\s*$/, '').trim() };
+               name: id.replace(/\s*\([^()]*\)\s*$/, '').trim(), xinput: xinput };
     }
     var firefox = /^([0-9a-f]{1,4})-([0-9a-f]{1,4})-(.*)$/i.exec(id);
     if (firefox) {
       return { identified: true, vendor: parseInt(firefox[1], 16), product: parseInt(firefox[2], 16),
-               name: firefox[3].trim() };
+               name: firefox[3].trim(), xinput: xinput };
     }
-    return { identified: false, vendor: 0, product: 0,
-             name: id.replace(/\s*\([^()]*\)\s*$/, '').trim() };
+    var name = id.replace(/\s*\([^()]*\)\s*$/, '').trim();
+    // XInput: say so, as the browser's name is the same for every such
+    // controller ("Xbox 360 Controller"), or only "xinput" in Firefox.
+    if (xinput) name = /^xinput$/i.test(name) || !name ? 'XInput Controller' : name + ' (XInput)';
+    return { identified: false, vendor: 0, product: 0, name: name, xinput: xinput };
   }
 
   function announce(pad, handle) {
@@ -51,7 +59,7 @@
     HEAPU8.set(name, pointer);
     _freestick_gamepad_connected(handle, info.identified ? 1 : 0, info.vendor, info.product, pointer,
                                  pad.mapping === 'standard' ? 1 : 0, pad.buttons.length,
-                                 pad.axes.length, pad.vibrationActuator ? 1 : 0);
+                                 pad.axes.length, pad.vibrationActuator ? 1 : 0, info.xinput ? 1 : 0);
     return true;
   }
 

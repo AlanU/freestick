@@ -148,11 +148,12 @@ bool FSWebGamepadJoystickDeviceManager::doesDeviceHaveDeviceInput(idNumber devic
 void FSWebGamepadJoystickDeviceManager::gamepadConnected(int handle, bool identified, vendorIDType vendorID,
                                                          productIDType productID, const char * name,
                                                          bool standardMapping, int buttonCount,
-                                                         int axisCount, bool forceFeedback)
+                                                         int axisCount, bool forceFeedback, bool xinput)
 {
     if (_pads.find(handle) != _pads.end())
         return;
     Pad pad;
+    pad.xinput = xinput;
     pad.identified = identified;
     pad.vendorID = identified ? vendorID : 0;
     pad.productID = identified ? productID : 0;
@@ -190,6 +191,8 @@ void FSWebGamepadJoystickDeviceManager::list(int handle, Pad & pad)
                                  pad.standardMapping, static_cast<unsigned int>(pad.buttonCount),
                                  static_cast<unsigned int>(pad.axisCount), pad.forceFeedback);
     joystick->setHIDListing(pad.listing);
+    joystick->setRumbleUnconfirmed(pad.forceFeedback && pad.xinput);
+    applyPairedIDs(pad, joystick);
     const idNumber buttonBase = pad.standardMapping ? StandardButton : OtherButton;
     const idNumber axisBase = pad.standardMapping ? StandardAxis : OtherAxis;
     for (int index = 0; index < pad.buttonCount; ++index)
@@ -401,10 +404,13 @@ void FSWebGamepadJoystickDeviceManager::reconcile()
         }
         if (pad.refusedHID != 0 && !_hid->isOpen(pad.refusedHID))
             pad.refusedHID = 0;
-        if (pad.distinct && pad.distinctOpened != _hid->openedCount())
+        // Another WebHID controller opened: changes counted before say
+        // nothing about it, so the misses and the decision start again.
+        if (pad.distinctOpened != _hid->openedCount())
         {
             pad.distinct = false;
             pad.misses = 0;
+            pad.distinctOpened = _hid->openedCount();
         }
         pad.idHID = pad.identified && pad.pairedHID == 0 ? onlyHIDWithIDs(pad) : 0;
     }
@@ -452,14 +458,20 @@ void FSWebGamepadJoystickDeviceManager::reconcile()
             pad.listing = listing;
             list(entry.first, pad);
         }
-        else if (pad.listing != listing)
+        else
         {
-            pad.listing = listing;
             FSWebGamepadJoystick * joystick = dynamic_cast<FSWebGamepadJoystick *>(
                 const_cast<FSUSBJoystick *>(getUSBJoystickDevice(pad.deviceID)));
-            if (joystick)
-                joystick->setHIDListing(listing);
-            describeAgain(pad.deviceID);
+            bool changed = applyPairedIDs(pad, joystick);
+            if (pad.listing != listing)
+            {
+                pad.listing = listing;
+                if (joystick)
+                    joystick->setHIDListing(listing);
+                changed = true;
+            }
+            if (changed)
+                describeAgain(pad.deviceID);
         }
     }
     // Windows' XInput HID view of a paired controller is hidden: the
@@ -473,6 +485,20 @@ void FSWebGamepadJoystickDeviceManager::reconcile()
             replaced = replaced || replacedHID(entry.second) == hid;
         _hid->setHidden(hid, replaced);
     }
+}
+
+bool FSWebGamepadJoystickDeviceManager::applyPairedIDs(const Pad & pad, FSWebGamepadJoystick * joystick) const
+{
+    // A gamepad without IDs, confirmed paired (by presses, or by name and a
+    // press): the WebHID controller's IDs. Pad.identified, used for pairing
+    // and listing, is unchanged.
+    if (!joystick || pad.identified)
+        return false;
+    vendorIDType vendorID = 0;
+    productIDType productID = 0;
+    if (_hid && pad.pairedHID != 0 && _hid->getIDs(pad.pairedHID, vendorID, productID))
+        return joystick->setPairedIDs(vendorID, productID);
+    return joystick->clearPairedIDs();
 }
 
 int FSWebGamepadJoystickDeviceManager::replacedHID(const Pad & pad) const
@@ -571,14 +597,15 @@ extern "C"
 
     EMSCRIPTEN_KEEPALIVE int freestick_gamepad_connected(int handle, int identified, int vendorID, int productID,
                                                          const char * name, int standardMapping,
-                                                         int buttonCount, int axisCount, int forceFeedback)
+                                                         int buttonCount, int axisCount, int forceFeedback,
+                                                         int xinput)
     {
         FSWebGamepadJoystickDeviceManager * manager = FSWebGamepadJoystickDeviceManager::active();
         if (!manager)
             return -1;
         manager->gamepadConnected(handle, identified != 0, static_cast<vendorIDType>(vendorID),
                                   static_cast<productIDType>(productID), name, standardMapping != 0,
-                                  buttonCount, axisCount, forceFeedback != 0);
+                                  buttonCount, axisCount, forceFeedback != 0, xinput != 0);
         return 0;
     }
 

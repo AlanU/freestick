@@ -55,6 +55,30 @@ FSWebGamepadJoystick::FSWebGamepadJoystick(idNumber joyStickID, int handle, bool
                         : _vendorIDFriendlyName + " " + _productIDFriendlyName;
 }
 
+bool FSWebGamepadJoystick::setPairedIDs(vendorIDType vendorID, productIDType productID)
+{
+    if (_identified || (_pairedIDs && _vendorID == vendorID && _productID == productID))
+        return false;
+    _pairedIDs = true;
+    _vendorID = vendorID;
+    _productID = productID;
+    _vendorIDFriendlyName = getFrendlyVendorNameFromID(vendorID);
+    if (_vendorIDFriendlyName == "unknown")
+        _vendorIDFriendlyName.clear();
+    return true;
+}
+
+bool FSWebGamepadJoystick::clearPairedIDs()
+{
+    if (!_pairedIDs)
+        return false;
+    _pairedIDs = false;
+    _vendorID = 0;
+    _productID = 0;
+    _vendorIDFriendlyName.clear();
+    return true;
+}
+
 void FSWebGamepadJoystick::vibrate() const
 {
     if (getForceFeedbackSupport())

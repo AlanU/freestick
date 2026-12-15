@@ -51,8 +51,17 @@ namespace freestick
 
         int getHandle() const { return _handle; }
 
-        /// Whether the vendor and product IDs came from the browser.
-        bool hasUSBIDs() const { return _identified; }
+        /// Whether the controller has vendor and product IDs: from the
+        /// browser, or from the WebHID controller it is paired with.
+        bool hasUSBIDs() const { return _identified || _pairedIDs; }
+
+        /// IDs of the WebHID controller this gamepad is paired with, for a
+        /// gamepad the browser gave no IDs (Chrome and Edge give none for
+        /// XInput controllers); the vendor name comes from FreeStick's vendor
+        /// table. clearPairedIDs() removes them. Returns true when the IDs
+        /// changed. Ignored for a gamepad with IDs from the browser.
+        bool setPairedIDs(vendorIDType vendorID, productIDType productID);
+        bool clearPairedIDs();
 
         /// Whether the browser's standard gamepad mapping applies.
         bool usesStandardMapping() const { return _standardMapping; }
@@ -71,10 +80,20 @@ namespace freestick
         /// have not been told apart yet.
         bool mayDuplicateHIDDevice() const { return _listing == MayBeListedThroughHID; }
 
+        /// True when the browser offers vibration but cannot tell whether the
+        /// controller has rumble motors: browsers offer it for every
+        /// controller they read through XInput on Windows (an F310 has no
+        /// motors), and give no IDs to look the controller up by.
+        /// getForceFeedbackSupport() still reports the browser's offer.
+        bool isRumbleUnconfirmed() const { return _rumbleUnconfirmed; }
+        void setRumbleUnconfirmed(bool unconfirmed) { _rumbleUnconfirmed = unconfirmed; }
+
     private:
         int _handle;
         bool _identified;
         bool _standardMapping;
         HIDListing _listing = NotListedThroughHID;
+        bool _rumbleUnconfirmed = false;
+        bool _pairedIDs = false;
     };
 }

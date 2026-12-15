@@ -78,9 +78,12 @@ namespace freestick
         /// A buffer the glue copies names and values into.
         uint8_t * buffer(int size);
 
+        /// xinput: the browser reads the controller through XInput (on
+        /// Windows), so its vibration is offered whether the controller has
+        /// motors or not (see FSWebGamepadJoystick::isRumbleUnconfirmed).
         void gamepadConnected(int handle, bool identified, vendorIDType vendorID, productIDType productID,
                               const char * name, bool standardMapping, int buttonCount, int axisCount,
-                              bool forceFeedback);
+                              bool forceFeedback, bool xinput = false);
         void gamepadDisconnected(int handle);
         /// values: for each button its value then 1 or 0 for pressed, then
         /// each axis value.
@@ -118,7 +121,10 @@ namespace freestick
          * lacks inputs the browser's XInput copy has: once a gamepad is
          * paired with it by presses or IDs, the WebHID controller is hidden
          * (FSWebHIDJoystickDeviceManager::setHidden) and the gamepad is
-         * NotListedThroughHID; when the pairing ends, both return. When
+         * NotListedThroughHID; when the pairing ends, both return. A gamepad
+         * the browser gave no IDs takes the IDs of the WebHID controller it
+         * is paired with by presses (FSWebGamepadJoystick::setPairedIDs)
+         * until the pairing ends. When
          * a listed gamepad's listing or a WebHID controller's rumble changes,
          * listeners see the controller described again (a disconnect and a
          * connect with the same ID).
@@ -145,6 +151,8 @@ namespace freestick
          *   HID view of XInput controllers has neither).
          * pairMatches changes in a row with no WebHID change mark a gamepad
          * as none of the open WebHID controllers, until another one opens.
+         * When a WebHID controller opens, the count starts again: changes
+         * from before it opened are no evidence against it.
          * A paired gamepad with vibration also rumbles its WebHID copy.
          */
         void pair();
@@ -162,6 +170,7 @@ namespace freestick
             int buttonCount;
             int axisCount;
             bool forceFeedback;
+            bool xinput = false; // read through XInput (gamepadConnected)
             idNumber deviceID;  // 0 while not listed
             FSWebGamepadJoystick::HIDListing listing; // as listed
             bool seen;          // first values received
@@ -180,8 +189,9 @@ namespace freestick
             int namedHID = 0;
             int refusedHID = 0;
             int pairing = 0;
-            // Changes in a row with no WebHID change; distinct: none of the
-            // controllers open when it was decided (openedCount()).
+            // Changes in a row with no WebHID change since a WebHID
+            // controller last opened (distinctOpened: openedCount() then);
+            // distinct: none of the open controllers.
             int misses = 0;
             bool distinct = false;
             unsigned int distinctOpened = 0;
@@ -193,6 +203,9 @@ namespace freestick
         /// The WebHID controller with Windows' XInput HID layout this gamepad
         /// is paired with (by presses or IDs), which reconcile() hides; or 0.
         int replacedHID(const Pad & pad) const;
+        /// Gives a gamepad without IDs the IDs of the WebHID controller it
+        /// is paired with, or removes them; true when they changed.
+        bool applyPairedIDs(const Pad & pad, FSWebGamepadJoystick * joystick) const;
         void linkRumble(int handle, Pad & pad);
         void describeAgain(idNumber deviceID);
         void list(int handle, Pad & pad);

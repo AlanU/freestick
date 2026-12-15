@@ -162,6 +162,16 @@ bool FSWebHIDJoystickDeviceManager::hasIDs(int handle, vendorIDType vendorID, pr
            found->second.productID == productID;
 }
 
+bool FSWebHIDJoystickDeviceManager::getIDs(int handle, vendorIDType & vendorID, productIDType & productID) const
+{
+    const auto found = _devices.find(handle);
+    if (found == _devices.end())
+        return false;
+    vendorID = found->second.vendorID;
+    productID = found->second.productID;
+    return true;
+}
+
 bool FSWebHIDJoystickDeviceManager::hasName(int handle, const std::string & name) const
 {
     const auto found = _devices.find(handle);

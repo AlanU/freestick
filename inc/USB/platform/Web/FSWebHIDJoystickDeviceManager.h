@@ -82,6 +82,9 @@ namespace freestick
         int nextHandle(int after) const;
         /// Whether the open controller with this handle has these IDs.
         bool hasIDs(int handle, vendorIDType vendorID, productIDType productID) const;
+        /// The IDs of the open controller with this handle; false when none
+        /// is open.
+        bool getIDs(int handle, vendorIDType & vendorID, productIDType & productID) const;
         /// Whether the open controller with this handle has this product
         /// name (not empty; surrounding spaces ignored).
         bool hasName(int handle, const std::string & name) const;
