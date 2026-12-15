@@ -76,6 +76,21 @@ namespace freestick
         /// Whether the controller with this handle is open and FreeStick has
         /// a mapping for its vendor and product ID.
         bool isMapped(int handle) const;
+        /// The handle of the next open controller after this handle, or 0
+        /// when there is none; nextHandle(0) is the first.
+        int nextHandle(int after) const;
+        /// Whether the open controller with this handle has these IDs.
+        bool hasIDs(int handle, vendorIDType vendorID, productIDType productID) const;
+        /// Whether the open controller with this handle has this product
+        /// name (not empty; surrounding spaces ignored).
+        bool hasName(int handle, const std::string & name) const;
+        /// Changes each time a controller opens.
+        unsigned int openedCount() const { return _opened; }
+        /// Rumble for the controller with this handle goes through this
+        /// browser gamepad (the Gamepad API glue's handle), paired by
+        /// FSWebGamepadJoystickDeviceManager; 0 undoes it. When its rumble
+        /// support changes, listeners see the controller described again.
+        void setRumbleGamepad(int handle, int gamepadHandle);
 
         /// The manager the browser glue talks to, or nullptr.
         static FSWebHIDJoystickDeviceManager * active();
@@ -112,6 +127,7 @@ namespace freestick
             idNumber deviceID;
             vendorIDType vendorID;
             productIDType productID;
+            std::string name; // product name, surrounding spaces removed
             std::vector<Field> fields;
             // When a button or the hat switch last changed, and the time
             // before (emscripten_get_now(), milliseconds).
@@ -119,7 +135,9 @@ namespace freestick
             double previousButtonChange = -1e9;
         };
         bool hasMapping(vendorIDType vendorID, productIDType productID) const;
+        void describeAgain(idNumber deviceID);
         std::map<int, Device> _devices;
+        unsigned int _opened = 0;
         std::vector<uint8_t> _buffer;
     };
 }

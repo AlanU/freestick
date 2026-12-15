@@ -42,6 +42,8 @@ typedef std::map<idNumber,FSUSBJoyStickInputElement > JoyStickElementMap ;
         bool        _forceFeedBackSupported;
     protected:
         JoyStickElementMap _inputElementMap;
+        /// For backends that learn whether rumble works after the device is created.
+        void setForceFeedbackSupport(bool supported) {_forceFeedBackSupported = supported;}
 
     protected:
         FSUSBJoystick();

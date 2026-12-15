@@ -38,7 +38,8 @@ namespace
 FSWebHIDJoystick::FSWebHIDJoystick(idNumber joyStickID, int handle, vendorIDType vendorID,
                                    productIDType productID, const std::string & productName,
                                    bool forceFeedback)
-    : FSUSBJoystick(joyStickID, 0, 0, 0, forceFeedback, vendorID, productID), _handle(handle)
+    : FSUSBJoystick(joyStickID, 0, 0, 0, forceFeedback, vendorID, productID), _handle(handle),
+      _browserRumble(forceFeedback)
 {
     if (_productIDFriendlyName == "unknown" && !productName.empty())
     {
@@ -47,14 +48,26 @@ FSWebHIDJoystick::FSWebHIDJoystick(idNumber joyStickID, int handle, vendorIDType
     }
 }
 
+void FSWebHIDJoystick::setRumbleGamepad(int gamepadHandle)
+{
+    _rumbleGamepad = gamepadHandle;
+    setForceFeedbackSupport(_browserRumble || gamepadHandle != 0);
+}
+
 void FSWebHIDJoystick::vibrate() const
 {
-    if (getForceFeedbackSupport())
+    if (_rumbleGamepad != 0)
+        EM_ASM({ if (Module['freestickGamepad']) Module['freestickGamepad']['vibrate']($0, $1); },
+               _rumbleGamepad, rumbleMilliseconds);
+    else if (_browserRumble)
         EM_ASM({ Module['freestickWebHID']['vibrate']($0, $1); }, _handle, rumbleMilliseconds);
 }
 
 void FSWebHIDJoystick::stopVibrate() const
 {
-    if (getForceFeedbackSupport())
+    if (_rumbleGamepad != 0)
+        EM_ASM({ if (Module['freestickGamepad']) Module['freestickGamepad']['vibrate']($0, 0); },
+               _rumbleGamepad);
+    else if (_browserRumble)
         EM_ASM({ Module['freestickWebHID']['vibrate']($0, 0); }, _handle);
 }

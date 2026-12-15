@@ -73,7 +73,7 @@ namespace freestick
         static FSWebGamepadJoystickDeviceManager * active();
 
         /// Lets the WebHID manager's open controllers take precedence.
-        void setHIDManager(const FSWebHIDJoystickDeviceManager * hidManager) { _hid = hidManager; }
+        void setHIDManager(FSWebHIDJoystickDeviceManager * hidManager) { _hid = hidManager; }
 
         /// A buffer the glue copies names and values into.
         uint8_t * buffer(int size);
@@ -102,29 +102,40 @@ namespace freestick
                            OtherButton = 0x1100, OtherAxis = 0x1200 };
 
         /**
-         * Which controllers are listed. A browser gamepad is hidden when the
-         * WebHID manager has at least as many controllers open with its
-         * vendor and product ID as the browser lists gamepads with them:
-         * then every such physical controller is already listed through
-         * WebHID. With fewer, the pairs cannot be told apart (two identical
-         * controllers look the same to both APIs), so the gamepads stay
-         * listed and are marked mayDuplicateHIDDevice. Gamepads without IDs
-         * are always listed. A listed gamepad whose mark changes is removed
-         * and added again, so listeners see the new description.
+         * Which controllers are listed, and how. A browser gamepad paired
+         * with an open WebHID controller (see pair()) is hidden when
+         * FreeStick maps that controller, and otherwise listed as
+         * ListedThroughHID: the same controller, still usable through the
+         * browser's mapping. Without a pairing, a gamepad is hidden when the
+         * WebHID manager has at least as many mapped controllers open with
+         * its vendor and product ID as the browser lists gamepads with them
+         * (every such controller is already listed through WebHID). Any
+         * other gamepad is MayBeListedThroughHID while an open WebHID
+         * controller that is not paired with another gamepad could be it
+         * (by IDs when it has them), and NotListedThroughHID otherwise. When
+         * a listed gamepad's listing or a WebHID controller's rumble changes,
+         * listeners see the controller described again (a disconnect and a
+         * connect with the same ID).
          */
         void reconcile();
 
         /**
-         * Pairs browser gamepads with the WebHID controller they are, for
-         * gamepads without IDs and for identical controllers, which IDs
-         * cannot tell apart (reconcile() handles the rest by ID). A press changes the buttons of both copies of one
-         * controller at almost the same time, so each time a gamepad's
-         * buttons change, the WebHID controller whose buttons or hat changed
-         * within pairWindow milliseconds (if exactly one did) is evidence.
-         * pairMatches times in a row the same controller pairs them; as many
-         * changes in a row without it undo the pairing. A paired gamepad is
-         * hidden while its WebHID controller is open and mapped, and marked
-         * mayDuplicateHIDDevice while it is not mapped.
+         * Pairs browser gamepads with the WebHID controller they are:
+         * - IDs: an identified gamepad and the only open WebHID controller
+         *   with its IDs, when the browser lists one gamepad with them.
+         * - Name: a gamepad without IDs and the only open WebHID controller
+         *   with the same product name, when no other gamepad without IDs
+         *   has that name. The next press confirms it; a press the WebHID
+         *   controller does not share undoes it.
+         * - Presses: a press changes the buttons of both copies of one
+         *   controller at almost the same time, so each time a gamepad's
+         *   buttons change, the WebHID controller whose buttons or hat
+         *   changed within pairWindow milliseconds (if exactly one did) is
+         *   evidence. pairMatches times in a row the same controller pairs
+         *   them; as many changes in a row without it undo the pairing.
+         * pairMatches changes in a row with no WebHID change mark a gamepad
+         * as none of the open WebHID controllers, until another one opens.
+         * A paired gamepad with vibration also rumbles its WebHID copy.
          */
         void pair();
         static constexpr double pairWindow = 80;
@@ -142,23 +153,40 @@ namespace freestick
             int axisCount;
             bool forceFeedback;
             idNumber deviceID;  // 0 while not listed
-            bool mayDuplicate;  // as listed
+            FSWebGamepadJoystick::HIDListing listing; // as listed
             bool seen;          // first values received
             std::vector<float> lastValues;
-            // Pairing by input (pair()): when the buttons changed (0 when
-            // no change waits), the WebHID controller (handle) seen with it,
-            // how often in a row, and the paired controller (0: none).
+            // Pairing (pair(), reconcile()); WebHID controllers are handles,
+            // 0 for none. When the buttons changed (0 when no change waits),
+            // the controller seen with it and how often in a row, the
+            // controller paired by presses, by IDs or by name, a name pairing
+            // a press undid, and the result (pairing).
             double buttonChange = 0;
             int candidate = 0;
             int matches = 0;
             int mismatches = 0;
             int pairedHID = 0;
+            int idHID = 0;
+            int namedHID = 0;
+            int refusedHID = 0;
+            int pairing = 0;
+            // Changes in a row with no WebHID change; distinct: none of the
+            // controllers open when it was decided (openedCount()).
+            int misses = 0;
+            bool distinct = false;
+            unsigned int distinctOpened = 0;
+            int rumbleHID = 0; // the WebHID controller rumbling through this gamepad
         };
+        int onlyHIDWithIDs(const Pad & pad) const;
+        int onlyHIDNamed(int handle, const Pad & pad) const;
+        bool unclaimedHID(int handle, const Pad & pad) const;
+        void linkRumble(int handle, Pad & pad);
+        void describeAgain(idNumber deviceID);
         void list(int handle, Pad & pad);
         void unlist(Pad & pad);
         void apply(Pad & pad, const float * values, int buttonCount, int axisCount);
         std::map<int, Pad> _pads;
         std::vector<uint8_t> _buffer;
-        const FSWebHIDJoystickDeviceManager * _hid = nullptr;
+        FSWebHIDJoystickDeviceManager * _hid = nullptr;
     };
 }

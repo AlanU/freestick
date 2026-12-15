@@ -57,16 +57,24 @@ namespace freestick
         /// Whether the browser's standard gamepad mapping applies.
         bool usesStandardMapping() const { return _standardMapping; }
 
-        /// True when a WebHID controller with the same vendor and product ID
-        /// is open and the two cannot be told apart, so this controller may
-        /// also be listed through WebHID.
-        bool mayDuplicateHIDDevice() const { return _mayDuplicate; }
-        void setMayDuplicateHIDDevice(bool value) { _mayDuplicate = value; }
+        /// Whether this controller is also listed through WebHID (see
+        /// FSWebGamepadJoystickDeviceManager::reconcile()).
+        enum HIDListing
+        {
+            NotListedThroughHID,   ///< no open WebHID controller can be this one
+            MayBeListedThroughHID, ///< an open WebHID controller may be this one
+            ListedThroughHID       ///< paired: the same controller is listed through WebHID
+        };
+        HIDListing getHIDListing() const { return _listing; }
+        void setHIDListing(HIDListing listing) { _listing = listing; }
+        /// True when an open WebHID controller may be this one and the two
+        /// have not been told apart yet.
+        bool mayDuplicateHIDDevice() const { return _listing == MayBeListedThroughHID; }
 
     private:
         int _handle;
         bool _identified;
         bool _standardMapping;
-        bool _mayDuplicate = false;
+        HIDListing _listing = NotListedThroughHID;
     };
 }

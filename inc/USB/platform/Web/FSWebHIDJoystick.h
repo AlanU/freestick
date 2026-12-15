@@ -46,7 +46,15 @@ namespace freestick
         void vibrate() const override;
         void stopVibrate() const override;
 
+        /// Rumble through this browser gamepad (the Gamepad API glue's
+        /// handle): the same controller, paired by
+        /// FSWebGamepadJoystickDeviceManager when the browser gives it no
+        /// IDs. 0 goes back to the glue's own match by IDs.
+        void setRumbleGamepad(int gamepadHandle);
+
     private:
         int _handle;
+        bool _browserRumble;
+        int _rumbleGamepad = 0;
     };
 }

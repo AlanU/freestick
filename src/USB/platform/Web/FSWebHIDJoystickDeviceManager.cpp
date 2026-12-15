@@ -28,6 +28,7 @@
 #include "USB/common/FSUSBJoyStickInputElement.h"
 #include "../src/3rdParty/EELog/src/EELog.h"
 #include <cmath>
+#include <ctime>
 #include <emscripten.h>
 
 using namespace freestick;
@@ -133,6 +134,51 @@ bool FSWebHIDJoystickDeviceManager::isMapped(int handle) const
     return found != _devices.end() && hasMapping(found->second.vendorID, found->second.productID);
 }
 
+int FSWebHIDJoystickDeviceManager::nextHandle(int after) const
+{
+    const auto next = _devices.upper_bound(after);
+    return next == _devices.end() ? 0 : next->first;
+}
+
+bool FSWebHIDJoystickDeviceManager::hasIDs(int handle, vendorIDType vendorID, productIDType productID) const
+{
+    const auto found = _devices.find(handle);
+    return found != _devices.end() && found->second.vendorID == vendorID &&
+           found->second.productID == productID;
+}
+
+bool FSWebHIDJoystickDeviceManager::hasName(int handle, const std::string & name) const
+{
+    const auto found = _devices.find(handle);
+    return found != _devices.end() && !name.empty() && found->second.name == name;
+}
+
+void FSWebHIDJoystickDeviceManager::setRumbleGamepad(int handle, int gamepadHandle)
+{
+    const auto found = _devices.find(handle);
+    if (found == _devices.end())
+        return;
+    FSWebHIDJoystick * joystick = dynamic_cast<FSWebHIDJoystick *>(
+        const_cast<FSUSBJoystick *>(getUSBJoystickDevice(found->second.deviceID)));
+    if (!joystick)
+        return;
+    const bool before = joystick->getForceFeedbackSupport();
+    joystick->setRumbleGamepad(gamepadHandle);
+    if (joystick->getForceFeedbackSupport() != before)
+        describeAgain(found->second.deviceID);
+}
+
+void FSWebHIDJoystickDeviceManager::describeAgain(idNumber deviceID)
+{
+    // Listeners read a controller's description when it connects: a
+    // disconnect and a connect with the same ID, while the controller stays,
+    // make them read it again.
+    FSBaseEvent gone(FS_JOYSTICK_DISCONNECT_EVENT, FSInputChanged, static_cast<unsigned int>(std::time(0)), deviceID);
+    updateEvent(gone);
+    FSBaseEvent back(FS_JOYSTICK_CONNECTED_EVENT, FSInputChanged, static_cast<unsigned int>(std::time(0)), deviceID);
+    updateEvent(back);
+}
+
 unsigned int FSWebHIDJoystickDeviceManager::countDevices(vendorIDType vendorID, productIDType productID,
                                                          bool mappedOnly) const
 {
@@ -172,6 +218,9 @@ void FSWebHIDJoystickDeviceManager::deviceAdded(int handle, vendorIDType vendorI
     device.deviceID = getNextID();
     device.vendorID = vendorID;
     device.productID = productID;
+    device.name = productName ? productName : "";
+    device.name.erase(0, device.name.find_first_not_of(' '));
+    device.name.erase(device.name.find_last_not_of(' ') + 1);
     FSWebHIDJoystick * joystick = new FSWebHIDJoystick(device.deviceID, handle, vendorID, productID,
                                                        productName ? productName : "", forceFeedback);
     std::map<int, uint32_t> reportBits;
@@ -240,6 +289,7 @@ void FSWebHIDJoystickDeviceManager::deviceAdded(int handle, vendorIDType vendorI
     EE_DEBUG << "WebHID controller added: vendor " << vendorID << " product " << productID
              << " with " << device.fields.size() << " input fields" << std::endl;
     _devices[handle] = device;
+    ++_opened;
     addDevice(joystick);
 }
 

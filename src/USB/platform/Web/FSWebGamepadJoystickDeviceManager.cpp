@@ -29,6 +29,7 @@
 #include "USB/common/FSUSBJoyStickInputElement.h"
 #include "../src/3rdParty/EELog/src/EELog.h"
 #include <cmath>
+#include <ctime>
 #include <emscripten.h>
 
 using namespace freestick;
@@ -161,7 +162,7 @@ void FSWebGamepadJoystickDeviceManager::gamepadConnected(int handle, bool identi
     pad.axisCount = axisCount < 0 ? 0 : axisCount;
     pad.forceFeedback = forceFeedback;
     pad.deviceID = 0;
-    pad.mayDuplicate = false;
+    pad.listing = FSWebGamepadJoystick::NotListedThroughHID;
     pad.seen = false;
     _pads[handle] = pad;
     EE_DEBUG << "Browser gamepad added: " << pad.name << (standardMapping ? " (standard mapping)" : "")
@@ -174,6 +175,8 @@ void FSWebGamepadJoystickDeviceManager::gamepadDisconnected(int handle)
     std::map<int, Pad>::iterator found = _pads.find(handle);
     if (found == _pads.end())
         return;
+    if (found->second.rumbleHID != 0 && _hid)
+        _hid->setRumbleGamepad(found->second.rumbleHID, 0);
     unlist(found->second);
     _pads.erase(found);
     reconcile();
@@ -186,7 +189,7 @@ void FSWebGamepadJoystickDeviceManager::list(int handle, Pad & pad)
         new FSWebGamepadJoystick(pad.deviceID, handle, pad.identified, pad.vendorID, pad.productID, pad.name,
                                  pad.standardMapping, static_cast<unsigned int>(pad.buttonCount),
                                  static_cast<unsigned int>(pad.axisCount), pad.forceFeedback);
-    joystick->setMayDuplicateHIDDevice(pad.mayDuplicate);
+    joystick->setHIDListing(pad.listing);
     const idNumber buttonBase = pad.standardMapping ? StandardButton : OtherButton;
     const idNumber axisBase = pad.standardMapping ? StandardAxis : OtherAxis;
     for (int index = 0; index < pad.buttonCount; ++index)
@@ -238,6 +241,30 @@ void FSWebGamepadJoystickDeviceManager::pair()
         pad.buttonChange = 0;
         if (hid < 0)
             continue; // several WebHID controllers changed: no evidence
+        // No WebHID controller changed: this gamepad is none of them.
+        pad.misses = hid == 0 ? pad.misses + 1 : 0;
+        if (pad.misses >= pairMatches && pad.pairing == 0 && !pad.distinct)
+        {
+            EE_DEBUG << "Browser gamepad is not an open WebHID controller: " << pad.name << std::endl;
+            pad.distinct = true;
+            pad.distinctOpened = _hid->openedCount();
+        }
+        // A name pairing: the first change confirms or undoes it.
+        if (pad.namedHID != 0 && pad.pairedHID == 0)
+        {
+            if (hid == pad.namedHID)
+            {
+                EE_DEBUG << "Browser gamepad pairing by name confirmed: " << pad.name << std::endl;
+                pad.pairedHID = hid;
+                pad.mismatches = 0;
+            }
+            else
+            {
+                EE_DEBUG << "Browser gamepad pairing by name undone: " << pad.name << std::endl;
+                pad.refusedHID = pad.namedHID;
+            }
+            pad.namedHID = 0;
+        }
         if (hid != 0 && hid == pad.candidate)
             ++pad.matches;
         else
@@ -252,6 +279,7 @@ void FSWebGamepadJoystickDeviceManager::pair()
             else if (++pad.mismatches >= pairMatches)
             {
                 EE_DEBUG << "Browser gamepad unpaired: " << pad.name << std::endl;
+                pad.refusedHID = pad.pairedHID; // not paired again by name
                 pad.pairedHID = 0;
                 pad.mismatches = 0;
             }
@@ -261,56 +289,175 @@ void FSWebGamepadJoystickDeviceManager::pair()
             EE_DEBUG << "Browser gamepad paired with a WebHID controller: " << pad.name << std::endl;
             pad.pairedHID = pad.candidate;
             pad.mismatches = 0;
+            pad.distinct = false;
         }
     }
+}
+
+int FSWebGamepadJoystickDeviceManager::onlyHIDWithIDs(const Pad & pad) const
+{
+    unsigned int sameIDs = 0;
+    for (const auto & other : _pads)
+        if (other.second.identified && other.second.vendorID == pad.vendorID &&
+            other.second.productID == pad.productID)
+            ++sameIDs;
+    if (sameIDs != 1)
+        return 0;
+    int only = 0;
+    for (int hid = _hid->nextHandle(0); hid != 0; hid = _hid->nextHandle(hid))
+    {
+        if (!_hid->hasIDs(hid, pad.vendorID, pad.productID))
+            continue;
+        if (only != 0)
+            return 0;
+        only = hid;
+    }
+    return only;
+}
+
+int FSWebGamepadJoystickDeviceManager::onlyHIDNamed(int handle, const Pad & pad) const
+{
+    for (const auto & other : _pads)
+        if (other.first != handle && !other.second.identified && other.second.name == pad.name)
+            return 0;
+    int only = 0;
+    for (int hid = _hid->nextHandle(0); hid != 0; hid = _hid->nextHandle(hid))
+    {
+        if (!_hid->hasName(hid, pad.name))
+            continue;
+        if (only != 0)
+            return 0;
+        only = hid;
+    }
+    if (only == 0 || only == pad.refusedHID)
+        return 0;
+    for (const auto & other : _pads)
+        if (other.first != handle && (other.second.pairedHID == only || other.second.idHID == only))
+            return 0;
+    return only;
+}
+
+bool FSWebGamepadJoystickDeviceManager::unclaimedHID(int handle, const Pad & pad) const
+{
+    for (int hid = _hid->nextHandle(0); hid != 0; hid = _hid->nextHandle(hid))
+    {
+        if (pad.identified && !_hid->hasIDs(hid, pad.vendorID, pad.productID))
+            continue;
+        bool claimed = false;
+        for (const auto & other : _pads)
+            if (other.first != handle && other.second.pairing == hid)
+                claimed = true;
+        if (!claimed)
+            return true;
+    }
+    return false;
+}
+
+void FSWebGamepadJoystickDeviceManager::linkRumble(int handle, Pad & pad)
+{
+    const int wanted = pad.forceFeedback ? pad.pairing : 0;
+    if (wanted == pad.rumbleHID)
+        return;
+    if (pad.rumbleHID != 0)
+        _hid->setRumbleGamepad(pad.rumbleHID, 0);
+    if (wanted != 0)
+        _hid->setRumbleGamepad(wanted, handle);
+    pad.rumbleHID = wanted;
+}
+
+void FSWebGamepadJoystickDeviceManager::describeAgain(idNumber deviceID)
+{
+    // Listeners read a controller's description when it connects: a
+    // disconnect and a connect with the same ID, while the controller stays,
+    // make them read it again.
+    FSBaseEvent gone(FS_JOYSTICK_DISCONNECT_EVENT, FSInputChanged, static_cast<unsigned int>(std::time(0)), deviceID);
+    updateEvent(gone);
+    FSBaseEvent back(FS_JOYSTICK_CONNECTED_EVENT, FSInputChanged, static_cast<unsigned int>(std::time(0)), deviceID);
+    updateEvent(back);
 }
 
 void FSWebGamepadJoystickDeviceManager::reconcile()
 {
     // Runs on every poll: no allocation. A few controllers at most, so the
-    // pairwise count is cheap.
+    // pairwise loops are cheap.
+    if (!_hid)
+    {
+        for (auto & entry : _pads)
+            if (entry.second.deviceID == 0)
+                list(entry.first, entry.second);
+        return;
+    }
+    // Which WebHID controller each gamepad is, when known. Pairings end
+    // when their WebHID controller closes.
     for (auto & entry : _pads)
     {
         Pad & pad = entry.second;
-        // Paired by input (pair()): hidden while its WebHID controller is
-        // open and mapped; the pairing ends when that controller closes.
-        if (pad.pairedHID != 0 && !(_hid && _hid->isOpen(pad.pairedHID)))
+        if (pad.pairedHID != 0 && !_hid->isOpen(pad.pairedHID))
         {
             pad.pairedHID = 0;
             pad.candidate = 0;
             pad.matches = 0;
             pad.mismatches = 0;
         }
-        if (pad.pairedHID != 0 && _hid->isMapped(pad.pairedHID))
+        if (pad.refusedHID != 0 && !_hid->isOpen(pad.refusedHID))
+            pad.refusedHID = 0;
+        if (pad.distinct && pad.distinctOpened != _hid->openedCount())
+        {
+            pad.distinct = false;
+            pad.misses = 0;
+        }
+        pad.idHID = pad.identified && pad.pairedHID == 0 ? onlyHIDWithIDs(pad) : 0;
+    }
+    for (auto & entry : _pads)
+    {
+        Pad & pad = entry.second;
+        pad.namedHID = !pad.identified && pad.pairedHID == 0 ? onlyHIDNamed(entry.first, pad) : 0;
+        pad.pairing = pad.pairedHID != 0 ? pad.pairedHID : pad.idHID != 0 ? pad.idHID : pad.namedHID;
+    }
+    for (auto & entry : _pads)
+    {
+        Pad & pad = entry.second;
+        linkRumble(entry.first, pad);
+        if (pad.pairing != 0 && _hid->isMapped(pad.pairing))
         {
             unlist(pad);
             continue;
         }
-        unsigned int hidOpen = 0;
-        unsigned int hidMapped = 0;
-        unsigned int sameIDs = 0;
-        if (_hid && pad.identified)
+        if (pad.pairing == 0 && pad.identified)
         {
-            hidOpen = _hid->countDevices(pad.vendorID, pad.productID);
             // Only a WebHID controller FreeStick maps replaces the gamepad;
             // an unmapped one leaves it usable through the browser's mapping.
-            hidMapped = _hid->countDevices(pad.vendorID, pad.productID, true);
+            const unsigned int hidMapped = _hid->countDevices(pad.vendorID, pad.productID, true);
+            unsigned int sameIDs = 0;
             for (const auto & other : _pads)
                 if (other.second.identified && other.second.vendorID == pad.vendorID &&
                     other.second.productID == pad.productID)
                     ++sameIDs;
+            if (hidMapped > 0 && hidMapped >= sameIDs)
+            {
+                unlist(pad);
+                continue;
+            }
         }
-        if (hidMapped > 0 && hidMapped >= sameIDs)
-        {
-            unlist(pad);
-            continue;
-        }
-        const bool mayDuplicate = hidOpen > 0 || pad.pairedHID != 0;
-        if (pad.deviceID != 0 && pad.mayDuplicate != mayDuplicate)
-            unlist(pad);
-        pad.mayDuplicate = mayDuplicate;
+        FSWebGamepadJoystick::HIDListing listing = FSWebGamepadJoystick::NotListedThroughHID;
+        if (pad.pairing != 0)
+            listing = FSWebGamepadJoystick::ListedThroughHID;
+        else if (!pad.distinct && unclaimedHID(entry.first, pad))
+            listing = FSWebGamepadJoystick::MayBeListedThroughHID;
         if (pad.deviceID == 0)
+        {
+            pad.listing = listing;
             list(entry.first, pad);
+        }
+        else if (pad.listing != listing)
+        {
+            pad.listing = listing;
+            FSWebGamepadJoystick * joystick = dynamic_cast<FSWebGamepadJoystick *>(
+                const_cast<FSUSBJoystick *>(getUSBJoystickDevice(pad.deviceID)));
+            if (joystick)
+                joystick->setHIDListing(listing);
+            describeAgain(pad.deviceID);
+        }
     }
 }
 
