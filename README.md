@@ -133,6 +133,45 @@ HID controllers report numbered elements, not named buttons. FreeStick identifie
 
 On the HID backends (macOS IOHID and WebHID), add or replace mappings at runtime with `FSUSBDeviceManager::addMapping` (single elements or value ranges, such as hat switch positions) and `removeMappings`; connected controllers pick up the change straight away.
 
+### Input names
+
+`FSDeviceInput` names follow an Xbox-style layout. This is where each one usually sits on Xbox and PlayStation controllers:
+
+```
+        LeftShoulder2 / Trigger1                       RightShoulder2 / Trigger2
+           (LT / L2)                                          (RT / R2)
+        LeftShoulder (LB / L1)                         RightShoulder (RB / R1)
+      .-------------------------------------------------------------------.
+     /   ButtonSelect      ButtonCenter (Xbox / PS)      ButtonStart        \
+    |    (View / Create)                                (Menu / Options)     |
+    |                       ButtonMisc1                        ButtonY       |
+    |   XAxis/YAxis      (Share / microphone)          ButtonX     ButtonB   |
+    |   Axis1Button                                            ButtonA       |
+    |   (left stick)        DPadUp                                           |
+    |               DPadLeft    DPadRight          XAxis2/YAxis2             |
+    |                      DPadDown                Axis2Button (right stick) |
+     \                                                                      /
+      '-------------------------------------------------------------------'
+```
+
+| FSDeviceInput | Xbox | PlayStation (DualSense / DualShock 4) |
+|---|---|---|
+| `ButtonA` / `ButtonB` / `ButtonX` / `ButtonY` | A / B / X / Y | Cross / Circle / Square / Triangle |
+| `LeftShoulder` / `RightShoulder` | LB / RB | L1 / R1 |
+| `LeftShoulder2` / `RightShoulder2` | LT / RT (digital) | L2 / R2 (digital) |
+| `Trigger1` / `Trigger2` | LT / RT (analog) | L2 / R2 (analog) |
+| `ButtonSelect` / `ButtonStart` | View / Menu | Create (Share on DS4) / Options |
+| `ButtonCenter` | Xbox button | PS button |
+| `ButtonMisc1` | Share (Xbox Series) | Microphone (DualSense) |
+| `ButtonHome` | | Touchpad click |
+| `Axis1Button` / `Axis2Button` | LS / RS (stick press) | L3 / R3 |
+| `XAxis`, `YAxis` / `XAxis2`, `YAxis2` | Left / right stick | Left / right stick |
+| `DPadUp` … `DPadRight` | D-pad | D-pad |
+| `Button12` … `Button24` | Extra controls, such as Elite paddles | Extra controls, such as Edge back buttons |
+| `CombinedTriggers`, `CombinedTriggersReversed` | One axis for both triggers (DirectInput, Windows' XInput HID view); reported as `Trigger1` and `Trigger2`. A last resort for views that report triggers this way. | |
+
+`ButtonMisc1` follows SDL's `SDL_GAMEPAD_BUTTON_MISC1`: the extra button below the centre, whatever it does on a given controller (Xbox Series Share, DualSense microphone, Switch Pro Capture).
+
 The built-in HID mappings describe each controller's own HID reports as macOS sees them. On Windows, FreeStick reads Xbox-style controllers through XInput rather than HID.
 
 ## Web backend (alpha)

@@ -61,7 +61,7 @@ namespace freestick
         virtual FSEventAction getEventAction() = 0;
         static FreeStickEventType getEventFromInputType(FSDeviceInput inputType)
         {
-            if(Button0 <= inputType && inputType < LastButton  )
+            if((Button0 <= inputType && inputType < LastButton) || inputType == ButtonMisc1)
             {
                 return FS_BUTTON_EVENT;
             }

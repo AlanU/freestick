@@ -99,10 +99,13 @@ namespace freestick {
         // FSBaseManager::combinedTriggerLevels).
         CombinedTriggers, // the left trigger moves it toward its minimum, the right toward its maximum
         CombinedTriggersReversed, // the left trigger moves it toward its maximum
+        // The extra button below the centre, named after SDL's MISC1: Xbox Series Share, PS5
+        // microphone, Switch Pro Capture. A button (FS_isButtion).
+        ButtonMisc1,
     } FSDeviceInput;
 
     #define FS_isInputBetween(inputType,min,max)  inputType >= min && inputType < max ? true : false
-    #define FS_isButtion(inputType) FS_isInputBetween(inputType,Button0,LastButton) || inputType == Unknown_Button
+    #define FS_isButtion(inputType) FS_isInputBetween(inputType,Button0,LastButton) || inputType == Unknown_Button || inputType == ButtonMisc1
     #define FS_isDpad(inputType)  FS_isInputBetween(inputType,DPadUp,LastDPad) || FS_isInputBetween(inputType,LastValueUp,AllInputs) || inputType == Unknown_Dpad
     #define FS_isAxis(inputType)  FS_isInputBetween(inputType,XAxis,LastAxis) || inputType == Unknown_Axis
     #define FS_isTrigger(inputType)  FS_isInputBetween(inputType,Trigger1,LastTrigger)

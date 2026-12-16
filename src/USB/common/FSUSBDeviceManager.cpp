@@ -467,6 +467,44 @@ FSUSBDeviceManager::FSUSBDeviceManager()
         _usageMapToInputRangeEvent[dualSense][65586].push_back(FSUSBElementInfoMap(0,255,XAxis2,FSInputChanged));//right stick X
         _usageMapToInputRangeEvent[dualSense][65589].push_back(FSUSBElementInfoMap(0,255,YAxis2,FSInputChanged));//right stick Y
     }
+
+    // Xbox Wireless Controller (Xbox Series), Bluetooth: the controller's own HID reports, as macOS
+    // and browsers outside Windows show them; recorded 2026-12-16. Buttons 3, 6, 9 and 10 are unused.
+    // Hat 1-8 clockwise from up, 0 at rest; diagonals: up-left and up-right are DPadUp, down-left and
+    // down-right DPadDown.
+    {
+        const deviceID xboxSeries = createVPId(MicrosoftVendorID,MicrosoftXboxSeriesBluetoothControllerID);
+        _usageMapToInputEvent[xboxSeries][589825] = ButtonA;
+        _usageMapToInputEvent[xboxSeries][589826] = ButtonB;
+        _usageMapToInputEvent[xboxSeries][589828] = ButtonX;
+        _usageMapToInputEvent[xboxSeries][589829] = ButtonY;
+        _usageMapToInputEvent[xboxSeries][589831] = LeftShoulder;//LB
+        _usageMapToInputEvent[xboxSeries][589832] = RightShoulder;//RB
+        _usageMapToInputEvent[xboxSeries][589835] = ButtonSelect;//View
+        _usageMapToInputEvent[xboxSeries][589836] = ButtonStart;//Menu
+        _usageMapToInputEvent[xboxSeries][589837] = ButtonCenter;//Xbox
+        _usageMapToInputEvent[xboxSeries][589838] = Axis1Button;//LS
+        _usageMapToInputEvent[xboxSeries][589839] = Axis2Button;//RS
+        _usageMapToInputEvent[xboxSeries][786610] = ButtonMisc1;//Share (Consumer page, Record)
+
+        _usageMapToInputRangeEvent[xboxSeries][131269].push_back(FSUSBElementInfoMap(0,1023,Trigger1,FSInputChanged));//LT (Brake)
+        _usageMapToInputRangeEvent[xboxSeries][131268].push_back(FSUSBElementInfoMap(0,1023,Trigger2,FSInputChanged));//RT (Accelerator)
+
+        _usageMapToInputRangeEvent[xboxSeries][65593].push_back(FSUSBElementInfoMap(1,1,DPadUp,FSInputPressed));
+        _usageMapToInputRangeEvent[xboxSeries][65593].push_back(FSUSBElementInfoMap(2,2,DPadUp,FSInputPressed));
+        _usageMapToInputRangeEvent[xboxSeries][65593].push_back(FSUSBElementInfoMap(3,3,DPadRight,FSInputPressed));
+        _usageMapToInputRangeEvent[xboxSeries][65593].push_back(FSUSBElementInfoMap(4,4,DPadDown,FSInputPressed));
+        _usageMapToInputRangeEvent[xboxSeries][65593].push_back(FSUSBElementInfoMap(5,5,DPadDown,FSInputPressed));
+        _usageMapToInputRangeEvent[xboxSeries][65593].push_back(FSUSBElementInfoMap(6,6,DPadDown,FSInputPressed));
+        _usageMapToInputRangeEvent[xboxSeries][65593].push_back(FSUSBElementInfoMap(7,7,DPadLeft,FSInputPressed));
+        _usageMapToInputRangeEvent[xboxSeries][65593].push_back(FSUSBElementInfoMap(8,8,DPadUp,FSInputPressed));
+        _usageMapToInputRangeEvent[xboxSeries][65593].push_back(FSUSBElementInfoMap(0,0,LastValueUp,FSInputRest));
+
+        _usageMapToInputRangeEvent[xboxSeries][65584].push_back(FSUSBElementInfoMap(0,65535,XAxis,FSInputChanged));//left stick X
+        _usageMapToInputRangeEvent[xboxSeries][65585].push_back(FSUSBElementInfoMap(0,65535,YAxis,FSInputChanged));//left stick Y
+        _usageMapToInputRangeEvent[xboxSeries][65586].push_back(FSUSBElementInfoMap(0,65535,XAxis2,FSInputChanged));//right stick X (Z)
+        _usageMapToInputRangeEvent[xboxSeries][65589].push_back(FSUSBElementInfoMap(0,65535,YAxis2,FSInputChanged));//right stick Y (Rz)
+    }
     //Logitech F710
 
     _usageMapToInputEvent[createVPId(LogitechVendorID,LogitechGamepadF710)][589826] = ButtonA;
