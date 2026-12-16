@@ -36,7 +36,7 @@ namespace freestick
     class FSWebHIDJoystickDeviceManager;
 
     /**
-     * Experimental browser backend for the Gamepad API (navigator.getGamepads),
+     * Browser backend for the Gamepad API (navigator.getGamepads),
      * available in Chrome, Edge, Firefox and Safari without a permission
      * prompt. Browsers list a controller only after one of its buttons is
      * pressed while the page is visible.

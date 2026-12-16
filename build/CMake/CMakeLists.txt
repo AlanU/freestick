@@ -89,7 +89,7 @@ elseif(ANDROID)
     )
     target_link_libraries(FreeStick PRIVATE android log)
 elseif(EMSCRIPTEN)
-    # Experimental browser backend: WebHID (Chrome and Edge) and the Gamepad
+    # Browser backend: WebHID (Chrome and Edge) and the Gamepad
     # API. The browser glue is added to whatever module links FreeStick; that
     # module must be single-threaded and keep the backend's
     # EMSCRIPTEN_KEEPALIVE entry points.

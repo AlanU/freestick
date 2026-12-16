@@ -8,7 +8,7 @@ FreeStick reads game controllers with one API on every supported platform. It re
 
 FreeStick powers the controller support in the GameSalad engine. It has no dependencies beyond the platform SDK and is licensed under the [zlib license](#license).
 
-> **Status:** macOS, iOS, tvOS, Android and Windows are stable. Linux and the web are in alpha.
+> **Status:** macOS, iOS, tvOS, Android, Windows and the web are stable. Linux is in alpha.
 
 ## Features
 
@@ -30,7 +30,7 @@ FreeStick powers the controller support in the GameSalad engine. It has no depen
 | iOS, tvOS | GameController (MFi controllers) | Stable |
 | Android, Fire TV | Android input devices, through a Java/JNI bridge | Stable |
 | Windows | XInput and DirectInput | Stable |
-| Web (WebAssembly) | WebHID and the Gamepad API, built with Emscripten | Alpha |
+| Web (WebAssembly) | WebHID and the Gamepad API, built with Emscripten | Stable |
 | Linux | NULL backend for now (no controller input yet) | Alpha |
 
 On any other platform FreeStick builds with a NULL backend, so code that uses it still compiles and runs, without controllers.
@@ -137,22 +137,9 @@ On the HID backends (macOS IOHID and WebHID), add or replace mappings at runtime
 
 `FSDeviceInput` names follow an Xbox-style layout. This is where each one usually sits on Xbox and PlayStation controllers:
 
-```
-        LeftShoulder2 / Trigger1                       RightShoulder2 / Trigger2
-           (LT / L2)                                          (RT / R2)
-        LeftShoulder (LB / L1)                         RightShoulder (RB / R1)
-      .-------------------------------------------------------------------.
-     /   ButtonSelect      ButtonCenter (Xbox / PS)      ButtonStart        \
-    |    (View / Create)                                (Menu / Options)     |
-    |                       ButtonMisc1                        ButtonY       |
-    |   XAxis/YAxis      (Share / microphone)          ButtonX     ButtonB   |
-    |   Axis1Button                                            ButtonA       |
-    |   (left stick)        DPadUp                                           |
-    |               DPadLeft    DPadRight          XAxis2/YAxis2             |
-    |                      DPadDown                Axis2Button (right stick) |
-     \                                                                      /
-      '-------------------------------------------------------------------'
-```
+<img src="doc/images/input-names-xbox.svg" alt="FSDeviceInput names on an Xbox controller" width="100%">
+
+<img src="doc/images/input-names-playstation.svg" alt="FSDeviceInput names on a PlayStation (DualSense) controller" width="100%">
 
 | FSDeviceInput | Xbox | PlayStation (DualSense / DualShock 4) |
 |---|---|---|
@@ -174,7 +161,7 @@ On the HID backends (macOS IOHID and WebHID), add or replace mappings at runtime
 
 The built-in HID mappings describe each controller's own HID reports as macOS sees them. On Windows, FreeStick reads Xbox-style controllers through XInput rather than HID.
 
-## Web backend (alpha)
+## Web backend
 
 The web backend reads controllers two ways and lists each controller once where it can:
 
@@ -185,7 +172,7 @@ When a controller is visible through both, FreeStick pairs the two copies by ven
 
 On Windows, browsers describe WebHID devices through the Windows HID parser. FreeStick corrects the logical ranges that parser reports wrongly (1-bit buttons as 0..0, 16-bit maximums as -1). XInput controllers (Xbox controllers, and pads in XInput mode such as the Logitech F310 in X mode) are not HID devices: Windows gives WebHID a substitute layout with both triggers on one shared axis, no Guide button and no rumble. FreeStick maps that layout the same way for every such controller, splitting the shared trigger axis into two triggers, so the controller works as soon as the page opens. The browser lists its XInput gamepad only after a button is pressed; from then on that gamepad, with separate triggers and the Guide button, replaces the WebHID view.
 
-Pages must be served over HTTPS or from `localhost`. Linking requirements are in [build/CMake/README.md](build/CMake/README.md#web-library-experimental).
+Pages must be served over HTTPS or from `localhost`. Linking requirements are in [build/CMake/README.md](build/CMake/README.md#web-library).
 
 ## Tested controllers
 
@@ -222,7 +209,7 @@ Pages must be served over HTTPS or from `localhost`. Linking requirements are in
 
 - Any controller the operating system supports
 
-**Web (alpha)**
+**Web**
 
 - Logitech F310 in DirectInput mode through WebHID, in Chrome on macOS and Windows
 - Any controller the browser lists through the Gamepad API with its standard layout; others are listed with unmapped buttons and axes

@@ -79,7 +79,7 @@ namespace freestick {
     #include "USB/platform/Windows/FSWindowsJoystickDeviceManager.h"
     typedef freestick::FSWindowsJoystickDeviceManager FreeStickDeviceManager;
 #elif defined(__EMSCRIPTEN__)
-    // Web (experimental): WebHID (Chrome and Edge) and the Gamepad API
+    // Web: WebHID (Chrome and Edge) and the Gamepad API
     #include "USB/platform/Web/FSWebHIDJoystickDeviceManager.h"
     #include "USB/platform/Web/FSWebGamepadJoystickDeviceManager.h"
     #include "USB/platform/Web/FSWebJoystickDeviceManager.h"

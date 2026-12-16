@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1180" height="460" viewBox="0 0 1180 460">
+<rect width="1180" height="460" fill="#ffffff"/>
+<text x="590.0" y="30.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="18" font-weight="bold" fill="#222">Xbox</text>
+<rect x="450.5" y="82.4" width="71.3" height="34.1" rx="12.4" stroke="#555" stroke-width="2" fill="#f4f4f4"/>
+<rect x="658.2" y="82.4" width="71.3" height="34.1" rx="12.4" stroke="#555" stroke-width="2" fill="#f4f4f4"/>
+<rect x="438.1" y="122.7" width="93.0" height="18.6" rx="9.3" stroke="#555" stroke-width="2" fill="#f4f4f4"/>
+<rect x="648.9" y="122.7" width="93.0" height="18.6" rx="9.3" stroke="#555" stroke-width="2" fill="#f4f4f4"/>
+<path d="M 438.1 150.6 C 512.5 138.2 667.5 138.2 741.9 150.6 C 791.5 163.0 825.6 302.5 807.0 380.0 C 797.7 414.1 748.1 420.3 723.3 389.3 L 673.7 330.4 L 506.3 330.4 L 456.7 389.3 C 431.9 420.3 382.3 414.1 373.0 380.0 C 354.4 302.5 388.5 163.0 438.1 150.6 Z" stroke="#555" stroke-width="2.5" fill="#fafafa"/>
+<rect x="545.0" y="215.7" width="21.7" height="12.4" rx="6.2" stroke="#555" stroke-width="2" fill="#f4f4f4"/>
+<rect x="613.2" y="215.7" width="21.7" height="12.4" rx="6.2" stroke="#555" stroke-width="2" fill="#f4f4f4"/>
+<rect x="580.7" y="237.4" width="18.6" height="9.3" rx="4.7" stroke="#555" stroke-width="2" fill="#f4f4f4"/>
+<circle cx="590.0" cy="178.5" r="12.4" stroke="#555" stroke-width="2" fill="#f4f4f4"/>
+<circle cx="478.4" cy="225.0" r="31.0" stroke="#555" stroke-width="2" fill="#f4f4f4"/>
+<circle cx="478.4" cy="225.0" r="14.0" stroke="#555" stroke-width="2" fill="#f4f4f4"/>
+<circle cx="645.8" cy="299.4" r="31.0" stroke="#555" stroke-width="2" fill="#f4f4f4"/>
+<circle cx="645.8" cy="299.4" r="14.0" stroke="#555" stroke-width="2" fill="#f4f4f4"/>
+<polygon points="524.1,268.4 544.3,268.4 544.3,286.2 562.1,286.2 562.1,306.4 544.3,306.4 544.3,324.2 524.1,324.2 524.1,306.4 506.3,306.4 506.3,286.2 524.1,286.2" stroke="#555" stroke-width="2" fill="#f4f4f4"/>
+<circle cx="701.6" cy="259.1" r="15.5" stroke="#555" stroke-width="2" fill="#f4f4f4"/>
+<text x="701.6" y="264.1" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="bold" fill="#555">A</text>
+<circle cx="735.7" cy="225.0" r="15.5" stroke="#555" stroke-width="2" fill="#f4f4f4"/>
+<text x="735.7" y="230.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="bold" fill="#555">B</text>
+<circle cx="667.5" cy="225.0" r="15.5" stroke="#555" stroke-width="2" fill="#f4f4f4"/>
+<text x="667.5" y="230.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="bold" fill="#555">X</text>
+<circle cx="701.6" cy="190.9" r="15.5" stroke="#555" stroke-width="2" fill="#f4f4f4"/>
+<text x="701.6" y="195.9" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="bold" fill="#555">Y</text>
+<text x="325.0" y="99.5" text-anchor="end" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="normal" fill="#222">LeftShoulder2 / Trigger1 (LT)</text>
+<polyline points="331.0,95.5 486.1,99.5" stroke="#2a9d5c" stroke-width="1.3" fill="none"/>
+<circle cx="486.1" cy="99.5" r="3" fill="#2a9d5c"/>
+<text x="325.0" y="132.0" text-anchor="end" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="normal" fill="#222">LeftShoulder (LB)</text>
+<polyline points="331.0,128.0 484.6,132.0" stroke="#2a9d5c" stroke-width="1.3" fill="none"/>
+<circle cx="484.6" cy="132.0" r="3" fill="#2a9d5c"/>
+<text x="325.0" y="221.9" text-anchor="end" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="normal" fill="#222">ButtonSelect (View)</text>
+<polyline points="331.0,217.9 555.9,221.9" stroke="#2a9d5c" stroke-width="1.3" fill="none"/>
+<circle cx="555.9" cy="221.9" r="3" fill="#2a9d5c"/>
+<text x="325.0" y="247.9" text-anchor="end" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="normal" fill="#222">XAxis, YAxis, Axis1Button (left stick)</text>
+<polyline points="331.0,243.9 478.4,225.0" stroke="#2a9d5c" stroke-width="1.3" fill="none"/>
+<circle cx="478.4" cy="225.0" r="3" fill="#2a9d5c"/>
+<text x="325.0" y="273.9" text-anchor="end" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="normal" fill="#222">ButtonMisc1 (Share)</text>
+<polyline points="331.0,269.9 590.0,242.1" stroke="#2a9d5c" stroke-width="1.3" fill="none"/>
+<circle cx="590.0" cy="242.1" r="3" fill="#2a9d5c"/>
+<text x="233.8" y="303.9" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="normal" fill="#222">DPadUp</text>
+<text x="203.8" y="325.9" text-anchor="end" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="normal" fill="#222">DPadLeft</text>
+<text x="263.8" y="325.9" text-anchor="start" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="normal" fill="#222">DPadRight</text>
+<text x="233.8" y="347.9" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="normal" fill="#222">DPadDown</text>
+<polyline points="331.0,321.9 506.3,296.3" stroke="#2a9d5c" stroke-width="1.3" fill="none"/>
+<circle cx="506.3" cy="296.3" r="3" fill="#2a9d5c"/>
+<text x="855.0" y="99.5" text-anchor="start" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="normal" fill="#222">RightShoulder2 / Trigger2 (RT)</text>
+<polyline points="849.0,95.5 693.9,99.5" stroke="#2a9d5c" stroke-width="1.3" fill="none"/>
+<circle cx="693.9" cy="99.5" r="3" fill="#2a9d5c"/>
+<text x="855.0" y="132.0" text-anchor="start" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="normal" fill="#222">RightShoulder (RB)</text>
+<polyline points="849.0,128.0 695.4,132.0" stroke="#2a9d5c" stroke-width="1.3" fill="none"/>
+<circle cx="695.4" cy="132.0" r="3" fill="#2a9d5c"/>
+<text x="855.0" y="178.5" text-anchor="start" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="normal" fill="#222">ButtonCenter (Xbox)</text>
+<polyline points="849.0,174.5 590.0,178.5" stroke="#2a9d5c" stroke-width="1.3" fill="none"/>
+<circle cx="590.0" cy="178.5" r="3" fill="#2a9d5c"/>
+<text x="855.0" y="221.9" text-anchor="start" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="normal" fill="#222">ButtonStart (Menu)</text>
+<polyline points="849.0,217.9 624.1,221.9" stroke="#2a9d5c" stroke-width="1.3" fill="none"/>
+<circle cx="624.1" cy="221.9" r="3" fill="#2a9d5c"/>
+<text x="959.8" y="251.9" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="normal" fill="#222">ButtonY (Y)</text>
+<text x="929.8" y="273.9" text-anchor="end" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="normal" fill="#222">ButtonX (X)</text>
+<text x="989.8" y="273.9" text-anchor="start" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="normal" fill="#222">ButtonB (B)</text>
+<text x="959.8" y="295.9" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="normal" fill="#222">ButtonA (A)</text>
+<polyline points="849.0,269.9 751.2,225.0" stroke="#2a9d5c" stroke-width="1.3" fill="none"/>
+<circle cx="751.2" cy="225.0" r="3" fill="#2a9d5c"/>
+<text x="855.0" y="317.9" text-anchor="start" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="normal" fill="#222">XAxis2, YAxis2, Axis2Button (right stick)</text>
+<polyline points="849.0,313.9 645.8,299.4" stroke="#2a9d5c" stroke-width="1.3" fill="none"/>
+<circle cx="645.8" cy="299.4" r="3" fill="#2a9d5c"/>
+</svg>

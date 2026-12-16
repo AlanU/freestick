@@ -63,7 +63,7 @@ namespace freestick
     }
 
     /**
-     * Experimental browser backend (Emscripten + WebHID; Chrome and Edge).
+     * Browser backend (Emscripten + WebHID; Chrome and Edge).
      *
      * The browser glue, src/USB/platform/Web/freestick_webhid.js, is linked
      * into the module with --post-js. It opens HID game controllers the user

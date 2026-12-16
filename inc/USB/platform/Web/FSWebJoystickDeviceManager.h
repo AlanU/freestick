@@ -33,7 +33,7 @@ namespace freestick
     class FSWebGamepadJoystickDeviceManager;
 
     /**
-     * The browser backend (experimental): WebHID for detailed HID input
+     * The browser backend: WebHID for detailed HID input
      * (Chrome and Edge, after the user picks a controller) and the Gamepad
      * API for every browser that has it, without a permission prompt.
      *

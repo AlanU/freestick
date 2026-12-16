@@ -110,9 +110,9 @@ FreeStick's public header currently selects the NULL backend for iOS simulators.
 The desktop command-line harness is disabled for iOS and Android; physical input
 on those platforms requires a host app and device testing.
 
-## Web library (experimental)
+## Web library
 
-The web backend (**experimental**) reads game controllers two ways:
+The web backend reads game controllers two ways:
 
 * WebHID (Chrome and Edge on desktop computers): the controller's HID reports,
   with the same mappings as macOS.
