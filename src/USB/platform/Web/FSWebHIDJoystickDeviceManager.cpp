@@ -29,6 +29,7 @@
 #include "../src/3rdParty/EELog/src/EELog.h"
 #include <cmath>
 #include <ctime>
+#include <limits>
 #include <emscripten.h>
 
 using namespace freestick;
@@ -90,12 +91,8 @@ FSUSBElementInfoMap FSWebHIDJoystickDeviceManager::lookUpDeviceInputFromUSBID(
     vendorIDType vendorUSBID, productIDType productUSBID, idNumber controlID, minMaxNumber min,
     minMaxNumber max, physicalValueNumber value, bool forceAnalogLookup)
 {
-    // Windows' XInput HID layout without a runtime mapping: FreeStick's
-    // unknown button or axis, as for a controller without a mapping (vendor
-    // and product 0 have none).
-    if (!usesMapping(createVPId(vendorUSBID, productUSBID)))
-        return FSUSBDeviceManager::lookUpDeviceInputFromUSBID(0, 0, controlID, min, max, value,
-                                                              forceAnalogLookup);
+    // Windows' XInput HID layout: its own mapping (addXInputLayoutMapping)
+    // or a runtime one has replaced the built-in mapping of these IDs.
     return FSUSBDeviceManager::lookUpDeviceInputFromUSBID(vendorUSBID, productUSBID, controlID, min, max,
                                                           value, forceAnalogLookup);
 }
@@ -124,6 +121,9 @@ bool FSWebHIDJoystickDeviceManager::hasMapping(vendorIDType vendorID, productIDT
 
 bool FSWebHIDJoystickDeviceManager::usesMapping(deviceID vendorProductID) const
 {
+    // Windows' XInput HID layout mapping does not replace the browser's
+    // gamepad (the full controller: separate triggers, Guide); the HID view
+    // is hidden once they are paired. A runtime mapping does.
     return _xinputLayoutIDs.count(vendorProductID) == 0 || _runtimeMappingIDs.count(vendorProductID) != 0;
 }
 
@@ -246,6 +246,7 @@ void FSWebHIDJoystickDeviceManager::list(int handle, Device & device)
                                                        device.forceFeedback);
     if (device.rumbleGamepad != 0)
         joystick->setRumbleGamepad(device.rumbleGamepad);
+    joystick->setXInputLayout(device.xinputLayout);
     for (size_t index = 0; index < device.fields.size(); ++index)
     {
         Field & field = device.fields[index];
@@ -306,11 +307,10 @@ void FSWebHIDJoystickDeviceManager::deviceAdded(int handle, vendorIDType vendorI
 {
     if (_devices.find(handle) != _devices.end() || !items)
         return;
-    // Before the elements are created: they look up their mapping.
     if (xinputLayout)
     {
-        EE_DEBUG << "WebHID controller with Windows' XInput HID layout, left unmapped: vendor "
-                 << vendorID << " product " << productID << std::endl;
+        EE_DEBUG << "WebHID controller with Windows' XInput HID layout: vendor " << vendorID << " product "
+                 << productID << std::endl;
         _xinputLayoutIDs.insert(createVPId(vendorID, productID));
     }
 
@@ -389,10 +389,79 @@ void FSWebHIDJoystickDeviceManager::deviceAdded(int handle, vendorIDType vendorI
 
     EE_DEBUG << "WebHID controller added: vendor " << vendorID << " product " << productID
              << " with " << device.fields.size() << " input fields" << std::endl;
+    // Before the elements are created (list): they look up their mapping.
+    // A runtime mapping of these IDs is kept.
+    if (xinputLayout && _runtimeMappingIDs.count(createVPId(vendorID, productID)) == 0)
+        addXInputLayoutMapping(device);
     Device & added = _devices[handle];
     added = device;
     ++_opened;
     list(handle, added);
+}
+
+void FSWebHIDJoystickDeviceManager::addXInputLayoutMapping(const Device & device)
+{
+    // Windows' HID view of an XInput controller, the same for every such
+    // controller: buttons 1-10 are A, B, X, Y, LB, RB, Back, Start, L3, R3;
+    // X/Y and Rx/Ry the sticks; the hat (first value up, clockwise; outside
+    // its range at rest) the D-pad; and Z both triggers, at rest in the
+    // middle, the left trigger toward the maximum (CombinedTriggersReversed).
+    // Written to the tables directly: addMapping would count it as a
+    // runtime mapping (updateDevicesForMappingChange).
+    const deviceID vendorProductID = createVPId(device.vendorID, device.productID);
+    _usageMapToInputEvent.erase(vendorProductID);
+    _usageMapToInputRangeEvent.erase(vendorProductID);
+    std::unordered_map<idNumber, FSDeviceInput> & buttons = _usageMapToInputEvent[vendorProductID];
+    std::unordered_map<idNumber, std::vector<FSUSBElementInfoMap>> & ranges =
+        _usageMapToInputRangeEvent[vendorProductID];
+    const FSDeviceInput buttonInputs[] = {ButtonA,       ButtonB,      ButtonX,     ButtonY,     LeftShoulder,
+                                          RightShoulder, ButtonSelect, ButtonStart, Axis1Button, Axis2Button};
+    for (unsigned int index = 0; index < sizeof(buttonInputs) / sizeof(buttonInputs[0]); ++index)
+        buttons[createIdForElement(index + 1, 0x09)] = buttonInputs[index];
+    for (const Field & field : device.fields)
+    {
+        const minMaxNumber low = field.logicalMin;
+        const minMaxNumber high = field.logicalMax;
+        std::vector<FSUSBElementInfoMap> & element = ranges[field.elementID];
+        switch ((getUsagePageForElement(field.elementID) << 16) | getUsageForElement(field.elementID))
+        {
+        case 0x10030:
+            element.push_back(FSUSBElementInfoMap(low, high, XAxis, FSInputChanged));
+            break;
+        case 0x10031:
+            element.push_back(FSUSBElementInfoMap(low, high, YAxis, FSInputChanged));
+            break;
+        case 0x10033:
+            element.push_back(FSUSBElementInfoMap(low, high, XAxis2, FSInputChanged));
+            break;
+        case 0x10034:
+            element.push_back(FSUSBElementInfoMap(low, high, YAxis2, FSInputChanged));
+            break;
+        case 0x10032:
+            element.push_back(FSUSBElementInfoMap(low, high, CombinedTriggersReversed, FSInputChanged));
+            break;
+        case 0x10039:
+            if (high - low == 7 && low > std::numeric_limits<minMaxNumber>::min() &&
+                high < std::numeric_limits<minMaxNumber>::max())
+            {
+                // Diagonals count as the direction before them, clockwise,
+                // as in FreeStick's other hat mappings.
+                const FSDeviceInput directions[] = {DPadUp,   DPadUp,   DPadRight, DPadRight,
+                                                    DPadDown, DPadDown, DPadLeft,  DPadLeft};
+                for (minMaxNumber step = 0; step < 8; ++step)
+                    element.push_back(FSUSBElementInfoMap(low + step, low + step, directions[step], FSInputPressed));
+                element.push_back(
+                    FSUSBElementInfoMap(std::numeric_limits<minMaxNumber>::min(), low - 1, LastValueUp, FSInputRest));
+                element.push_back(
+                    FSUSBElementInfoMap(high + 1, std::numeric_limits<minMaxNumber>::max(), LastValueUp, FSInputRest));
+            }
+            break;
+        default:
+            break;
+        }
+        if (element.empty())
+            ranges.erase(field.elementID);
+    }
 }
 
 void FSWebHIDJoystickDeviceManager::deviceRemoved(int handle)

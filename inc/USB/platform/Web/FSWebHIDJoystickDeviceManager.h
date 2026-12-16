@@ -138,18 +138,22 @@ namespace freestick
         /// controller (X, Y, Rx, Ry, one shared trigger axis Z, buttons and a
         /// hat), not the controller's own HID reports. FreeStick's built-in
         /// HID mappings describe the controllers' own reports (as macOS shows
-        /// them), so none applies: its inputs stay unmapped, and the
-        /// browser's XInput gamepad copy stays the usable device. Native
-        /// FreeStick reads these controllers through XInput on Windows too.
-        /// A mapping added or removed at runtime for its vendor and product
-        /// ID does apply: it is taken to describe what this browser shows
-        /// (for example one recorded from it).
+        /// them), so this layout gets its own mapping instead, the same for
+        /// every such controller (both triggers on one axis:
+        /// CombinedTriggersReversed). It works as soon as the page opens;
+        /// once the browser's XInput gamepad is paired with it, the gamepad
+        /// (separate triggers, Guide) replaces it. Native FreeStick reads
+        /// these controllers through XInput on Windows too. A mapping added
+        /// or removed at runtime for its vendor and product ID applies
+        /// instead: it is taken to describe what this browser shows (for
+        /// example one recorded from it), and the view then replaces the
+        /// gamepad.
         void deviceAdded(int handle, vendorIDType vendorID, productIDType productID,
                          const char * productName, const int32_t * items, int itemWords,
                          bool forceFeedback, bool xinputLayout);
 
-        /// No built-in mapping for a controller with Windows' XInput HID
-        /// layout (see deviceAdded); otherwise FreeStick's mapping.
+        /// FreeStick's mapping; for Windows' XInput HID layout, the layout's
+        /// mapping or a runtime one (see deviceAdded).
         FSUSBElementInfoMap lookUpDeviceInputFromUSBID(vendorIDType vendorUSBID, productIDType productUSBID,
                                                        idNumber controlID, minMaxNumber min, minMaxNumber max,
                                                        physicalValueNumber value,
@@ -199,9 +203,13 @@ namespace freestick
             double previousButtonChange = -1e9;
         };
         bool hasMapping(vendorIDType vendorID, productIDType productID) const;
-        /// Whether FreeStick's mapping of these IDs applies: not for the
-        /// built-in mapping of Windows' XInput HID layout (see deviceAdded).
+        /// Whether the mapping of these IDs counts as a mapping that
+        /// replaces the browser's gamepad: not the layout mapping of
+        /// Windows' XInput HID view (see deviceAdded); a runtime one does.
         bool usesMapping(deviceID vendorProductID) const;
+        /// Replaces the built-in mapping of the device's IDs with the
+        /// mapping of Windows' XInput HID layout.
+        void addXInputLayoutMapping(const Device & device);
         void describeAgain(idNumber deviceID);
         void list(int handle, Device & device);
         std::map<int, Device> _devices;

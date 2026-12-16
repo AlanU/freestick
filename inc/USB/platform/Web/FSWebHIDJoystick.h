@@ -56,9 +56,17 @@ namespace freestick
         /// IDs. 0 goes back to the glue's own match by IDs.
         void setRumbleGamepad(int gamepadHandle);
 
+        /// Windows' HID view of a controller it reads through XInput (one
+        /// shared trigger axis, no Guide button), mapped by its layout. The
+        /// browser's Gamepad API gives the full controller once one of its
+        /// buttons is pressed, and the view is hidden while paired with it.
+        bool hasXInputLayout() const { return _xinputLayout; }
+        void setXInputLayout(bool xinputLayout) { _xinputLayout = xinputLayout; }
+
     private:
         int _handle;
         bool _browserRumble;
         int _rumbleGamepad = 0;
+        bool _xinputLayout = false;
     };
 }
