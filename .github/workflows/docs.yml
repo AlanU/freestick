@@ -12,6 +12,7 @@ on:
       - 'README.md'
       - 'build/CMake/*.md'
       - 'doc/images/**'
+      - 'doc/logo/**'
       - 'Doxyfile'
       - '.github/workflows/docs.yml'
   pull_request:
@@ -42,10 +43,21 @@ jobs:
         run: |
           doxygen --version
           doxygen Doxyfile
-          # The README shows its pictures with relative <img> paths.
+          # The README shows its logo and pictures with relative <img> paths.
           mkdir -p doc/html/doc
-          cp -R doc/images doc/html/doc/images
+          cp -R doc/images doc/logo doc/html/doc/
           touch doc/html/.nojekyll
+          # freestick.org used to serve the docs under /docs/; send old links
+          # to the same page at the root.
+          cat > doc/html/404.html <<'HTML'
+          <!DOCTYPE html>
+          <html><head><meta charset="utf-8"><title>FreeStick</title>
+          <script>
+            var p = location.pathname;
+            if (p.indexOf('/docs/') === 0) location.replace(p.slice(5) + location.search + location.hash);
+          </script></head>
+          <body><p>Page not found. <a href="/">FreeStick API reference</a></p></body></html>
+          HTML
       - uses: actions/upload-pages-artifact@v3
         if: github.event_name != 'pull_request'
         with:

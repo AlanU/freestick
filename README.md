@@ -220,7 +220,7 @@ Pages must be served over HTTPS or from `localhost`. Linking requirements are in
 
 ## Documentation
 
-- API reference: the [online docs](https://alanu.github.io/freestick/), built from `master` by GitHub Actions. To build them locally, run `doxygen Doxyfile` from the repository root (output in `doc/html`).
+- API reference: the [online docs](https://freestick.org/), built from `master` by GitHub Actions. To build them locally, run `doxygen Doxyfile` from the repository root (output in `doc/html`).
 - Build and packaging: [build/CMake/README.md](build/CMake/README.md).
 - Changes: [ChangeLog.txt](ChangeLog.txt).
 
