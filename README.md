@@ -1,3 +1,5 @@
+<p align="center"><img src="doc/logo/freestick-logo.png" alt="FreeStick logo" width="600"></p>
+
 # FreeStick
 
 **A cross-platform game controller and joystick library for C++11.**
@@ -142,7 +144,7 @@ The web backend reads controllers two ways and lists each controller once where 
 
 When a controller is visible through both, FreeStick pairs the two copies by vendor and product ID, by product name, or by button presses seen on both at the same time. A paired copy is hidden while its WebHID controller is mapped. Copies that cannot be told apart are marked, never merged.
 
-On Windows, browsers describe WebHID devices through the Windows HID parser. FreeStick corrects the logical ranges that parser reports wrongly (1-bit buttons as 0..0, 16-bit maximums as -1). XInput controllers (Xbox controllers, and pads in XInput mode such as the Logitech F310 in X mode) are not HID devices: Windows gives WebHID a substitute layout with both triggers on one shared axis, no Guide button and no rumble. FreeStick leaves that layout unmapped, and the browser's XInput gamepad is the usable copy.
+On Windows, browsers describe WebHID devices through the Windows HID parser. FreeStick corrects the logical ranges that parser reports wrongly (1-bit buttons as 0..0, 16-bit maximums as -1). XInput controllers (Xbox controllers, and pads in XInput mode such as the Logitech F310 in X mode) are not HID devices: Windows gives WebHID a substitute layout with both triggers on one shared axis, no Guide button and no rumble. FreeStick maps that layout the same way for every such controller, splitting the shared trigger axis into two triggers, so the controller works as soon as the page opens. The browser lists its XInput gamepad only after a button is pressed; from then on that gamepad, with separate triggers and the Guide button, replaces the WebHID view.
 
 Pages must be served over HTTPS or from `localhost`. Linking requirements are in [build/CMake/README.md](build/CMake/README.md#web-library-experimental).
 
