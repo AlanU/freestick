@@ -1,33 +1,49 @@
 name: FreeStick release packages
 
+# Pull requests and pushes to master build every package as a check. A GitHub
+# release is made only by a manual run on master with "Create a GitHub
+# release" ticked; it is tagged v<version> from inc/freestick.h.
 on:
   workflow_dispatch:
+    inputs:
+      release:
+        description: Create a GitHub release (v<version> from inc/freestick.h) with the packages
+        type: boolean
+        default: false
   pull_request:
   push:
     branches: [master]
-    tags: ['v*']
 
 permissions:
   contents: read
+
+env:
+  EMSDK_VERSION: 7.0.5
 
 jobs:
   package:
     name: ${{ matrix.package }}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
         include:
           - {package: macos-universal, runner: macos-15}
+          - {package: ios-arm64, runner: macos-15}
+          - {package: ios-simulator-universal, runner: macos-15}
+          - {package: tvos-arm64, runner: macos-15}
+          - {package: tvos-simulator-universal, runner: macos-15}
+          - {package: apple-xcframework, runner: macos-15}
           - {package: windows-x64, runner: windows-2022}
+          - {package: windows-x86, runner: windows-2022}
+          - {package: windows-arm64, runner: windows-2022}
           - {package: linux-x64, runner: ubuntu-22.04}
           - {package: android-arm64-v8a, runner: ubuntu-22.04}
           - {package: android-armeabi-v7a, runner: ubuntu-22.04}
           - {package: android-x86, runner: ubuntu-22.04}
           - {package: android-x86_64, runner: ubuntu-22.04}
-          - {package: ios-arm64, runner: macos-15}
-          - {package: ios-simulator-universal, runner: macos-15}
+          - {package: web-wasm, runner: ubuntu-22.04}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -42,10 +58,22 @@ jobs:
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'ndk;27.2.12479018'
           echo "ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+      - name: Install Emscripten
+        if: matrix.package == 'web-wasm'
+        shell: bash
+        run: |
+          git clone --depth 1 https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
+          "$RUNNER_TEMP/emsdk/emsdk" install "$EMSDK_VERSION"
+          "$RUNNER_TEMP/emsdk/emsdk" activate "$EMSDK_VERSION"
       - name: Build and package
+        shell: bash
         env:
           FREESTICK_PACKAGE: ${{ matrix.package }}
-        run: python build/CMake/package.py
+        run: |
+          if [ "$FREESTICK_PACKAGE" = web-wasm ]; then
+            source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
+          fi
+          python build/CMake/package.py
       - name: Upload release ZIP and checksum
         uses: actions/upload-artifact@v4
         with:
@@ -56,3 +84,55 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 30
+
+  release:
+    name: GitHub release
+    needs: package
+    if: github.event_name == 'workflow_dispatch' && inputs.release && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Read the version
+        id: version
+        shell: bash
+        run: |
+          part() { sed -n "s/^#define FREESTICK_VERSION_$1 *\([0-9]*\).*/\1/p" inc/freestick.h; }
+          version="$(part MAJOR).$(part MINOR).$(part PATCH)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+      - name: Refuse a version that is already released
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "::error::Release $TAG already exists. Raise FREESTICK_VERSION in inc/freestick.h first."
+            exit 1
+          fi
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: FreeStick-*-Release
+          path: dist
+          merge-multiple: true
+      - name: Create the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          {
+            echo "Prebuilt FreeStick $VERSION libraries, built from ${GITHUB_SHA:0:12}."
+            echo
+            echo "Each ZIP has a README.md with what to link; each .sha256 file holds its checksum."
+            echo "Apple projects can use FreeStick.xcframework from the apple-xcframework package."
+          } > notes.md
+          gh release create "$TAG" dist/*.zip dist/*.sha256 \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "FreeStick $VERSION" --notes-file notes.md --generate-notes

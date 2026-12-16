@@ -1,18 +1,23 @@
 cmake_minimum_required(VERSION 3.21)
-project(FreeStick VERSION 0.0.5 LANGUAGES C CXX)
+project(FreeStick VERSION 1.0.0 LANGUAGES C CXX)
 
 get_filename_component(FREESTICK_ROOT "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_BINARY_DIR)
     message(FATAL_ERROR "Use a separate build directory: cmake -S . -B out/debug")
 endif()
 
+set(FREESTICK_APPLE_MOBILE OFF)
+if(CMAKE_SYSTEM_NAME STREQUAL "iOS" OR CMAKE_SYSTEM_NAME STREQUAL "tvOS")
+    set(FREESTICK_APPLE_MOBILE ON)
+endif()
+
 set(_harness_default OFF)
-if(PROJECT_IS_TOP_LEVEL AND NOT ANDROID AND NOT EMSCRIPTEN AND NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
+if(PROJECT_IS_TOP_LEVEL AND NOT ANDROID AND NOT EMSCRIPTEN AND NOT FREESTICK_APPLE_MOBILE)
     set(_harness_default ON)
 endif()
 option(FREESTICK_BUILD_HARNESS "Build the desktop command-line harness" ${_harness_default})
 
-# Preserve qmake's shared Android library and static desktop/iOS libraries.
+# Preserve qmake's shared Android library and static desktop/iOS/tvOS libraries.
 if(ANDROID)
     add_library(FreeStick SHARED)
 else()
@@ -65,7 +70,7 @@ if(APPLE)
             "${FREESTICK_ROOT}/src/USB/platform/MacOSX/FSUSBMacOSXJoystickDeviceManager.mm"
         )
         list(APPEND _frameworks IOKit ForceFeedback CoreFoundation)
-    elseif(NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
+    elseif(NOT FREESTICK_APPLE_MOBILE)
         message(FATAL_ERROR "Unsupported Apple platform: ${CMAKE_SYSTEM_NAME}")
     endif()
     foreach(_framework IN LISTS _frameworks)
@@ -112,7 +117,7 @@ else()
 endif()
 
 if(FREESTICK_BUILD_HARNESS)
-    if(ANDROID OR EMSCRIPTEN OR CMAKE_SYSTEM_NAME STREQUAL "iOS")
+    if(ANDROID OR EMSCRIPTEN OR FREESTICK_APPLE_MOBILE)
         message(FATAL_ERROR "CommandLineHarness is a desktop executable; use FREESTICK_BUILD_HARNESS=OFF for mobile and web")
     endif()
     set(_harness_dir "${FREESTICK_ROOT}/build/QT/CommandLineHarness")

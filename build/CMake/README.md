@@ -3,16 +3,25 @@
 ## GitHub Actions release packages
 
 The FreeStick repository's `.github/workflows/cmake-packages.yml` builds Release
-ZIPs on pull requests, pushes to `master`, `v*` tags, and manual **Run workflow**
-requests. Commit the workflow and CMake files to the **FreeStick repository**;
+ZIPs on pull requests, pushes to `master` and manual **Run workflow** requests. Commit the workflow and CMake files to the **FreeStick repository**;
 GitHub does not execute workflows of a repository included as a submodule.
 
-The matrix produces universal macOS, Windows x64, Linux x64, four Android ABIs,
-iOS arm64 device, and universal iOS simulator packages. Each job uploads an
+The matrix produces universal macOS, iOS and tvOS device and universal simulator
+packages, an Apple XCFramework (macOS, iOS and tvOS), Windows x64, x86 and ARM64,
+Linux x64, four Android ABIs and a web (Emscripten) package. Each job uploads an
 artifact containing a versioned ZIP and SHA-256 checksum. Download it from the
 workflow run's **Artifacts** section; the inner ZIP is the release package.
-Artifacts expire after 30 days. Attach the ZIPs to a GitHub Release for permanent
-distribution; this workflow does not create or publish a release automatically.
+Artifacts expire after 30 days.
+
+To publish a release, raise `FREESTICK_VERSION_*` in `inc/freestick.h` (and the
+`project()` version in `build/CMake/CMakeLists.txt`), then on `master` choose
+**Actions > FreeStick release packages > Run workflow** and tick **Create a GitHub
+release**. After every package builds, the workflow creates release
+`v<version>` at that commit with all ZIPs and checksums attached. It refuses a
+version that already has a release. Pushes and pull requests never release.
+
+The Windows ARM64 package is cross-compiled on an x64 runner, so its harness
+smoke test is skipped.
 
 Package contents and link requirements are described in [PACKAGE-README.md](PACKAGE-README.md).
 The helper can also be run from any directory on the matching platform:
@@ -28,7 +37,8 @@ and packages stay inside the already-ignored `build/CMake/out/` directory.
 
 Hosted runner images follow [GitHub's runner image list](https://github.com/actions/runner-images).
 Apple jobs use the runner's default Xcode; they do not test the older Xcode 14.2
-toolchain. Their deployment targets are macOS 12 and iOS 15.
+toolchain. Their deployment targets are macOS 12, iOS 15 and tvOS 15. The web job
+uses Emscripten 7.0.5.
 
 This entry point lives beside `build/QT`; sources stay in their original locations.
 FreeStick and CommandLineHarness do not depend on Qt. Requires CMake 3.21+ and a
@@ -106,6 +116,8 @@ cmake --build build/CMake/out/ios --config Debug --target FreeStick -- \
 
 For a simulator library, configure a separate directory with
 `-DCMAKE_OSX_SYSROOT=iphonesimulator` and the desired simulator architecture.
+For tvOS, use `-DCMAKE_SYSTEM_NAME=tvOS` with `-DCMAKE_OSX_SYSROOT=appletvos` or
+`appletvsimulator`.
 FreeStick's public header currently selects the NULL backend for iOS simulators.
 The desktop command-line harness is disabled for iOS and Android; physical input
 on those platforms requires a host app and device testing.

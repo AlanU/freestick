@@ -111,12 +111,15 @@ The harness prints controller events as they happen; `--smoke-test` only checks 
 |---|---|
 | macOS, Windows, Linux | The commands above. Add `-DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"` for a universal macOS build. |
 | iOS | `-G Xcode -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=iphoneos` |
+| tvOS | `-G Xcode -DCMAKE_SYSTEM_NAME=tvOS -DCMAKE_OSX_SYSROOT=appletvos` |
 | Android | The NDK's CMake toolchain file; the app must also include the Java bridge in `src/USB/platform/Android/java`. |
 | Web | `emcmake cmake -S build/CMake -B build/CMake/out/web -DCMAKE_BUILD_TYPE=Release` |
 
 [build/CMake/README.md](build/CMake/README.md) gives the full commands, options and requirements for every platform, and [build/CMake/PACKAGE-README.md](build/CMake/PACKAGE-README.md) describes the prebuilt release packages. qmake projects are still available in `build/QT`; FreeStick does not use or need Qt.
 
 ## Using FreeStick in your project
+
+Prebuilt libraries are on the [Releases](https://github.com/AlanU/freestick/releases) page: one ZIP per platform (macOS, iOS, tvOS, an Apple XCFramework, Windows x64, x86 and ARM64, Linux, Android and the web), each with the headers and a README of what to link. Or build FreeStick from source with your project:
 
 Add FreeStick to your CMake build and link the `FreeStick::FreeStick` target, which carries the include directory, the C++ requirement and the platform libraries:
 
@@ -217,7 +220,7 @@ Pages must be served over HTTPS or from `localhost`. Linking requirements are in
 
 ## Documentation
 
-- API reference: the [online docs](http://freestick.org/docs/), or generate them locally with Doxygen from the repository's `Doxyfile` (output in [doc](doc)).
+- API reference: the [online docs](https://alanu.github.io/freestick/), built from `master` by GitHub Actions. To build them locally, run `doxygen Doxyfile` from the repository root (output in `doc/html`).
 - Build and packaging: [build/CMake/README.md](build/CMake/README.md).
 - Changes: [ChangeLog.txt](ChangeLog.txt).
 

@@ -1,0 +1,66 @@
+name: FreeStick API docs
+
+# Builds the Doxygen HTML reference and publishes it to GitHub Pages.
+# Needs Settings > Pages > Source: GitHub Actions.
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths:
+      - 'inc/**'
+      - 'src/**'
+      - 'README.md'
+      - 'build/CMake/*.md'
+      - 'doc/images/**'
+      - 'Doxyfile'
+      - '.github/workflows/docs.yml'
+  pull_request:
+    paths:
+      - 'Doxyfile'
+      - '.github/workflows/docs.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install Doxygen and Graphviz
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends doxygen graphviz
+      - name: Run Doxygen
+        run: |
+          doxygen --version
+          doxygen Doxyfile
+          # The README shows its pictures with relative <img> paths.
+          mkdir -p doc/html/doc
+          cp -R doc/images doc/html/doc/images
+          touch doc/html/.nojekyll
+      - uses: actions/upload-pages-artifact@v3
+        if: github.event_name != 'pull_request'
+        with:
+          path: doc/html
+
+  deploy:
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

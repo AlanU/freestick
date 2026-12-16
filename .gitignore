@@ -78,3 +78,6 @@ build/QT/FreeStick/build/.DS_Store
 
 .DS_Store
 build/CMake/.idea/
+
+# Doxygen output; published to GitHub Pages by .github/workflows/docs.yml
+/doc/html/

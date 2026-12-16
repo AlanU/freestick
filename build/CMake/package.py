@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import platform
 import re
 import shutil
 import subprocess
@@ -13,14 +14,136 @@ import zipfile
 
 
 PACKAGES = (
-    "macos-universal", "windows-x64", "linux-x64", "ios-arm64",
-    "ios-simulator-universal", "android-arm64-v8a", "android-armeabi-v7a",
-    "android-x86", "android-x86_64",
+    "macos-universal", "windows-x64", "windows-x86", "windows-arm64", "linux-x64",
+    "ios-arm64", "ios-simulator-universal", "tvos-arm64", "tvos-simulator-universal",
+    "apple-xcframework", "android-arm64-v8a", "android-armeabi-v7a", "android-x86",
+    "android-x86_64", "web-wasm",
 )
+
+# Slices combined into FreeStick.xcframework.
+XCFRAMEWORK_SLICES = (
+    "macos-universal", "ios-arm64", "ios-simulator-universal", "tvos-arm64",
+    "tvos-simulator-universal",
+)
+
+WINDOWS_ARCHITECTURES = {"windows-x64": "x64", "windows-x86": "Win32", "windows-arm64": "ARM64"}
+
+APPLE_MOBILE = {
+    # package: (CMAKE_SYSTEM_NAME, sysroot, architectures, deployment target)
+    "ios-arm64": ("iOS", "iphoneos", "arm64", "15.0"),
+    "ios-simulator-universal": ("iOS", "iphonesimulator", "arm64;x86_64", "15.0"),
+    "tvos-arm64": ("tvOS", "appletvos", "arm64", "15.0"),
+    "tvos-simulator-universal": ("tvOS", "appletvsimulator", "arm64;x86_64", "15.0"),
+}
 
 
 def run(*args, **kwargs):
     subprocess.run([str(arg) for arg in args], check=True, **kwargs)
+
+
+def host_runs(package):
+    """True when this computer can run the package's desktop harness."""
+    if package == "windows-arm64":
+        return platform.machine().lower() in ("arm64", "aarch64")
+    return True
+
+
+def build_library(package, source, cmake):
+    """Configure and build one package; returns (library, CMake options, extra files)."""
+    build = source / "out" / ("package-" + package)
+    libdir = build / "lib"
+    desktop = package.startswith(("macos-", "windows-", "linux-"))
+    android = package.startswith("android-")
+    web = package == "web-wasm"
+    options = [
+        "-DCMAKE_BUILD_TYPE=Release",
+        "-DFREESTICK_BUILD_HARNESS=" + ("ON" if desktop else "OFF"),
+        "-DCMAKE_ARCHIVE_OUTPUT_DIRECTORY_RELEASE=" + str(libdir),
+        "-DCMAKE_LIBRARY_OUTPUT_DIRECTORY_RELEASE=" + str(libdir),
+        "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY_RELEASE=" + str(build / "bin"),
+    ]
+    extra = {}
+    if package in WINDOWS_ARCHITECTURES:
+        options += ["-G", "Visual Studio 17 2022", "-A", WINDOWS_ARCHITECTURES[package],
+                    "-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreadedDLL"]
+    elif package == "macos-universal":
+        options += ["-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64",
+                    "-DCMAKE_OSX_DEPLOYMENT_TARGET=12.0"]
+    elif package in APPLE_MOBILE:
+        system, sysroot, architectures, target = APPLE_MOBILE[package]
+        options += ["-G", "Xcode", "-DCMAKE_SYSTEM_NAME=" + system,
+                    "-DCMAKE_OSX_SYSROOT=" + sysroot,
+                    "-DCMAKE_OSX_ARCHITECTURES=" + architectures,
+                    "-DCMAKE_OSX_DEPLOYMENT_TARGET=" + target]
+    elif android:
+        ndk = Path(os.environ["ANDROID_NDK_ROOT"]).resolve()
+        abi = package.removeprefix("android-")
+        options += ["-DCMAKE_TOOLCHAIN_FILE=" + str(ndk / "build/cmake/android.toolchain.cmake"),
+                    "-DANDROID_ABI=" + abi, "-DANDROID_PLATFORM=android-28",
+                    "-DANDROID_STL=c++_shared", "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON"]
+        triple = {"arm64-v8a": "aarch64-linux-android", "armeabi-v7a": "arm-linux-androideabi",
+                  "x86": "i686-linux-android", "x86_64": "x86_64-linux-android"}[abi]
+        runtimes = list((ndk / "toolchains/llvm/prebuilt").glob(
+            "*/sysroot/usr/lib/" + triple + "/libc++_shared.so"))
+        if len(runtimes) != 1:
+            raise RuntimeError("Could not uniquely locate Android libc++_shared.so")
+        extra["lib/libc++_shared.so"] = runtimes[0]
+        extra["ANDROID-NDK-NOTICE.txt"] = ndk / "NOTICE"
+
+    configure = [cmake, "-S", source, "-B", build, *options]
+    if web:
+        emcmake = shutil.which("emcmake")
+        if emcmake is None:
+            raise RuntimeError("emcmake not found: activate the emsdk environment first")
+        configure.insert(0, emcmake)
+    run(*configure)
+    build_args = [cmake, "--build", build, "--config", "Release", "--parallel", "4"]
+    if web:
+        build_args += ["--target", "FreeStick"]
+    if package in APPLE_MOBILE:
+        build_args += ["--", "CODE_SIGNING_ALLOWED=NO"]
+    run(*build_args)
+    if desktop and host_runs(package):
+        exe = "CommandLineHarness.exe" if package.startswith("windows-") else "CommandLineHarness"
+        run(build / "bin" / exe, "--smoke-test", timeout=30)
+
+    library = libdir / ("FreeStick.lib" if package.startswith("windows-") else
+                        "libFreeStick.so" if android else "libFreeStick.a")
+    if not library.is_file():
+        raise RuntimeError("Expected library missing: " + str(library))
+    return library, options, extra
+
+
+def copy_headers(root, destination, xcframework=False):
+    """Copy the public headers and the EELog headers they include.
+
+    A ZIP keeps the repository layout (inc/ and src/3rdParty/EELog/src/). An
+    XCFramework's Headers folder holds the contents of inc/, with EELog at
+    src/3rdParty/EELog/src/ inside it, where inc/common/FreeStickLog.h finds it
+    by its relative path."""
+    for headers in (root / "inc", root / "src/3rdParty/EELog/src"):
+        for path in sorted(headers.rglob("*.h")):
+            relative = path.relative_to(root)
+            if xcframework and headers.name == "inc":
+                relative = path.relative_to(headers)
+            target = destination / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(path, target)
+
+
+def make_xcframework(root, source, cmake, stage):
+    libraries = {}
+    for package in XCFRAMEWORK_SLICES:
+        libraries[package], _, _ = build_library(package, source, cmake)
+    headers = source / "out" / "package-apple-xcframework" / "Headers"
+    shutil.rmtree(headers, ignore_errors=True)
+    copy_headers(root, headers, xcframework=True)
+    framework = stage / "FreeStick.xcframework"
+    arguments = ["xcodebuild", "-create-xcframework"]
+    for package in XCFRAMEWORK_SLICES:
+        arguments += ["-library", libraries[package], "-headers", headers]
+    run(*arguments, "-output", framework)
+    return [f"-library {package}" for package in XCFRAMEWORK_SLICES]
 
 
 def main():
@@ -34,58 +157,7 @@ def main():
 
     source = Path(__file__).resolve().parent
     root = source.parent.parent
-    build = source / "out" / ("package-" + args.package)
     output = source / "out" / "packages"
-    libdir = build / "lib"
-    desktop = args.package.startswith(("macos-", "windows-", "linux-"))
-    android = args.package.startswith("android-")
-    options = [
-        "-DCMAKE_BUILD_TYPE=Release",
-        "-DFREESTICK_BUILD_HARNESS=" + ("ON" if desktop else "OFF"),
-        "-DCMAKE_ARCHIVE_OUTPUT_DIRECTORY_RELEASE=" + str(libdir),
-        "-DCMAKE_LIBRARY_OUTPUT_DIRECTORY_RELEASE=" + str(libdir),
-        "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY_RELEASE=" + str(build / "bin"),
-    ]
-    runtime = None
-    if args.package == "windows-x64":
-        options += ["-G", "Visual Studio 17 2022", "-A", "x64",
-                    "-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreadedDLL"]
-    elif args.package == "macos-universal":
-        options += ["-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64",
-                    "-DCMAKE_OSX_DEPLOYMENT_TARGET=12.0"]
-    elif args.package.startswith("ios-"):
-        simulator = args.package == "ios-simulator-universal"
-        options += ["-G", "Xcode", "-DCMAKE_SYSTEM_NAME=iOS",
-                    "-DCMAKE_OSX_SYSROOT=" + ("iphonesimulator" if simulator else "iphoneos"),
-                    "-DCMAKE_OSX_ARCHITECTURES=" + ("arm64;x86_64" if simulator else "arm64"),
-                    "-DCMAKE_OSX_DEPLOYMENT_TARGET=15.0"]
-    elif android:
-        ndk = Path(os.environ["ANDROID_NDK_ROOT"]).resolve()
-        abi = args.package.removeprefix("android-")
-        options += ["-DCMAKE_TOOLCHAIN_FILE=" + str(ndk / "build/cmake/android.toolchain.cmake"),
-                    "-DANDROID_ABI=" + abi, "-DANDROID_PLATFORM=android-28",
-                    "-DANDROID_STL=c++_shared", "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON"]
-        triple = {"arm64-v8a": "aarch64-linux-android", "armeabi-v7a": "arm-linux-androideabi",
-                  "x86": "i686-linux-android", "x86_64": "x86_64-linux-android"}[abi]
-        runtimes = list((ndk / "toolchains/llvm/prebuilt").glob(
-            "*/sysroot/usr/lib/" + triple + "/libc++_shared.so"))
-        if len(runtimes) != 1:
-            raise RuntimeError("Could not uniquely locate Android libc++_shared.so")
-        runtime = runtimes[0]
-
-    run(args.cmake, "-S", source, "-B", build, *options)
-    build_args = [args.cmake, "--build", build, "--config", "Release", "--parallel", "4"]
-    if args.package.startswith("ios-"):
-        build_args += ["--", "CODE_SIGNING_ALLOWED=NO"]
-    run(*build_args)
-    if desktop:
-        exe = "CommandLineHarness.exe" if args.package == "windows-x64" else "CommandLineHarness"
-        run(build / "bin" / exe, "--smoke-test", timeout=30)
-
-    library = libdir / ("FreeStick.lib" if args.package == "windows-x64" else
-                        "libFreeStick.so" if android else "libFreeStick.a")
-    if not library.is_file():
-        raise RuntimeError("Expected library missing: " + str(library))
     header = (root / "inc/freestick.h").read_text()
     version = ".".join(re.search(r"#define FREESTICK_VERSION_" + part + r"\s+(\d+)", header)[1]
                        for part in ("MAJOR", "MINOR", "PATCH"))
@@ -94,18 +166,24 @@ def main():
     output.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="freestick-package-") as temporary:
         stage = Path(temporary) / name
-        (stage / "lib").mkdir(parents=True)
-        shutil.copy2(library, stage / "lib" / library.name)
-        for headers in (root / "inc", root / "src/3rdParty/EELog/src"):
-            for path in sorted(headers.rglob("*.h")):
-                destination = stage / path.relative_to(root)
-                destination.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(path, destination)
-        if android:
-            shutil.copy2(runtime, stage / "lib/libc++_shared.so")
-            shutil.copytree(root / "src/USB/platform/Android/java", stage / "android/java")
-            shutil.copy2(ndk / "NOTICE", stage / "ANDROID-NDK-NOTICE.txt")
+        stage.mkdir(parents=True)
+        if args.package == "apple-xcframework":
+            options = make_xcframework(root, source, args.cmake, stage)
+        else:
+            library, options, extra = build_library(args.package, source, args.cmake)
+            (stage / "lib").mkdir()
+            shutil.copy2(library, stage / "lib" / library.name)
+            copy_headers(root, stage)
+            for destination, path in extra.items():
+                shutil.copy2(path, stage / destination)
+            if args.package.startswith("android-"):
+                shutil.copytree(root / "src/USB/platform/Android/java", stage / "android/java")
+            if args.package == "web-wasm":
+                (stage / "web").mkdir()
+                for glue in ("freestick_webhid.js", "freestick_gamepad.js"):
+                    shutil.copy2(root / "src/USB/platform/Web" / glue, stage / "web" / glue)
         shutil.copy2(root / "README.md", stage / "FREESTICK-README.md")
+        shutil.copy2(root / "LICENSE", stage / "LICENSE")
         shutil.copy2(source / "PACKAGE-README.md", stage / "README.md")
         metadata = {
             "version": version, "commit": revision, "package": args.package,

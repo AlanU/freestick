@@ -1,3 +1,14 @@
+1.0.0
+Features:
+  Web backend (WebAssembly): WebHID and the Gamepad API, built with Emscripten
+  Runtime HID mappings (FSUSBDeviceManager::addMapping and removeMappings)
+  ButtonMisc1, CombinedTriggers and CombinedTriggersReversed inputs
+  Built-in mappings for more controllers, including the Xbox Series controller over Bluetooth and Windows' XInput HID view
+  Rumble with weak and strong motors and a duration (vibrateMotors)
+  CMake build for every platform, including tvOS
+  Prebuilt release packages: macOS, iOS, tvOS, an Apple XCFramework, Windows x64/x86/ARM64, Linux, Android and the web
+  API docs published to GitHub Pages
+
 0.2
 Features:
   Added Windows support for Xinput and direct input
