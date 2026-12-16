@@ -191,6 +191,10 @@ namespace freestick
             int namedHID = 0;
             int refusedHID = 0;
             int pairing = 0;
+            // The WebHID view this gamepad replaces (replacedHID()) and the
+            // device ID it had while listed.
+            int replacedView = 0;
+            idNumber replacedViewID = 0;
             // Changes in a row with no WebHID change since a WebHID
             // controller last opened (distinctOpened: openedCount() then);
             // distinct: none of the open controllers.
@@ -208,6 +212,9 @@ namespace freestick
         /// Gives a gamepad without IDs the IDs of the WebHID controller it
         /// is paired with, or removes them; true when they changed.
         bool applyPairedIDs(const Pad & pad, FSWebGamepadJoystick * joystick) const;
+        /// Records the WebHID view the pad replaces (replacedHID()) on the
+        /// pad and its joystick; true when the joystick's changed.
+        bool applyReplacedView(Pad & pad, FSWebGamepadJoystick * joystick);
         void linkRumble(int handle, Pad & pad);
         void describeAgain(idNumber deviceID);
         void list(int handle, Pad & pad);

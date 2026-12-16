@@ -209,6 +209,53 @@ void FSWebHIDJoystickDeviceManager::setRumbleGamepad(int handle, int gamepadHand
         describeAgain(found->second.deviceID);
 }
 
+idNumber FSWebHIDJoystickDeviceManager::listedDeviceID(int handle) const
+{
+    const auto found = _devices.find(handle);
+    return found == _devices.end() || found->second.hidden ? 0 : found->second.deviceID;
+}
+
+bool FSWebHIDJoystickDeviceManager::findElement(int handle, FSDeviceInput input, FSWebHIDElementInfo & info) const
+{
+    const auto found = _devices.find(handle);
+    if (found == _devices.end())
+        return false;
+    const Device & device = found->second;
+    const deviceID vendorProductID = createVPId(device.vendorID, device.productID);
+    const auto digital = _usageMapToInputEvent.find(vendorProductID);
+    const auto ranges = _usageMapToInputRangeEvent.find(vendorProductID);
+    for (const Field & field : device.fields)
+    {
+        bool gives = false;
+        if (digital != _usageMapToInputEvent.end())
+        {
+            const auto button = digital->second.find(field.elementID);
+            gives = button != digital->second.end() && button->second == input;
+        }
+        if (!gives && ranges != _usageMapToInputRangeEvent.end())
+        {
+            const auto element = ranges->second.find(field.elementID);
+            if (element != ranges->second.end())
+            {
+                for (const FSUSBElementInfoMap & range : element->second)
+                {
+                    const FSDeviceInput mapped = range.getDeviceInput();
+                    gives = gives || mapped == input || (FS_isCombinedTriggers(mapped) && FS_isTrigger(input));
+                }
+            }
+        }
+        if (!gives)
+            continue;
+        info.elementID = field.elementID;
+        info.logicalMin = field.logicalMin;
+        info.logicalMax = field.logicalMax;
+        info.hasValue = field.hasLast;
+        info.value = field.last;
+        return true;
+    }
+    return false;
+}
+
 bool FSWebHIDJoystickDeviceManager::hasXInputLayout(int handle) const
 {
     const auto found = _devices.find(handle);

@@ -25,6 +25,7 @@
    3. This notice may not be removed or altered from any source distribution.
 **************************************************************************/
 #include "USB/platform/Web/FSWebGamepadJoystick.h"
+#include "USB/platform/Web/FSWebHIDJoystickDeviceManager.h"
 #include <algorithm>
 #include <emscripten.h>
 
@@ -68,6 +69,28 @@ bool FSWebGamepadJoystick::setPairedIDs(vendorIDType vendorID, productIDType pro
     if (_vendorIDFriendlyName == "unknown")
         _vendorIDFriendlyName.clear();
     return true;
+}
+
+bool FSWebGamepadJoystick::setReplacedHIDView(const FSWebHIDJoystickDeviceManager * manager, int handle,
+                                              idNumber listedID)
+{
+    if (!manager || handle == 0)
+    {
+        manager = nullptr;
+        handle = 0;
+        listedID = 0;
+    }
+    if (manager == _replacedManager && handle == _replacedHandle && listedID == _replacedID)
+        return false;
+    _replacedManager = manager;
+    _replacedHandle = handle;
+    _replacedID = listedID;
+    return true;
+}
+
+bool FSWebGamepadJoystick::getReplacedHIDElement(FSDeviceInput input, FSWebHIDElementInfo & info) const
+{
+    return _replacedManager && _replacedManager->findElement(_replacedHandle, input, info);
 }
 
 bool FSWebGamepadJoystick::clearPairedIDs()

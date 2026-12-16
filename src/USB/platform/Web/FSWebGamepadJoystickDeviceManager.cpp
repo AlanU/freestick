@@ -193,6 +193,7 @@ void FSWebGamepadJoystickDeviceManager::list(int handle, Pad & pad)
     joystick->setHIDListing(pad.listing);
     joystick->setRumbleUnconfirmed(pad.forceFeedback && pad.xinput);
     applyPairedIDs(pad, joystick);
+    applyReplacedView(pad, joystick);
     const idNumber buttonBase = pad.standardMapping ? StandardButton : OtherButton;
     const idNumber axisBase = pad.standardMapping ? StandardAxis : OtherAxis;
     for (int index = 0; index < pad.buttonCount; ++index)
@@ -463,6 +464,7 @@ void FSWebGamepadJoystickDeviceManager::reconcile()
             FSWebGamepadJoystick * joystick = dynamic_cast<FSWebGamepadJoystick *>(
                 const_cast<FSUSBJoystick *>(getUSBJoystickDevice(pad.deviceID)));
             bool changed = applyPairedIDs(pad, joystick);
+            changed = applyReplacedView(pad, joystick) || changed;
             if (pad.listing != listing)
             {
                 pad.listing = listing;
@@ -499,6 +501,19 @@ bool FSWebGamepadJoystickDeviceManager::applyPairedIDs(const Pad & pad, FSWebGam
     if (_hid && pad.pairedHID != 0 && _hid->getIDs(pad.pairedHID, vendorID, productID))
         return joystick->setPairedIDs(vendorID, productID);
     return joystick->clearPairedIDs();
+}
+
+bool FSWebGamepadJoystickDeviceManager::applyReplacedView(Pad & pad, FSWebGamepadJoystick * joystick)
+{
+    // Runs before the view is hidden (reconcile), so its listed device ID is
+    // still known: a gamepad described now can take over its values.
+    const int view = replacedHID(pad);
+    if (view != pad.replacedView)
+    {
+        pad.replacedView = view;
+        pad.replacedViewID = view != 0 ? _hid->listedDeviceID(view) : 0;
+    }
+    return joystick && joystick->setReplacedHIDView(view != 0 ? _hid : nullptr, view, pad.replacedViewID);
 }
 
 int FSWebGamepadJoystickDeviceManager::replacedHID(const Pad & pad) const

@@ -30,6 +30,9 @@
 
 namespace freestick
 {
+    class FSWebHIDJoystickDeviceManager;
+    struct FSWebHIDElementInfo;
+
     /// A controller seen through the browser's Gamepad API. The browser
     /// reports processed button and axis values, not HID reports, so this
     /// joystick has no HID usages and no raw hardware values.
@@ -67,6 +70,19 @@ namespace freestick
         bool setPairedIDs(vendorIDType vendorID, productIDType productID);
         bool clearPairedIDs();
 
+        /// The WebHID view of the same controller that this gamepad replaces
+        /// (Windows' XInput HID view, hidden once they are paired): its
+        /// manager, handle, and the device ID it had while listed. A null
+        /// manager or handle 0 removes it. Returns true when it changed.
+        bool setReplacedHIDView(const FSWebHIDJoystickDeviceManager * manager, int handle, idNumber listedID);
+        /// The device ID the replaced WebHID view had while listed; 0 for
+        /// none. Values seen on it can carry over to this gamepad.
+        idNumber getReplacedDeviceID() const { return _replacedID; }
+        /// The replaced WebHID view's report field for input: its element
+        /// ID, logical range and last raw value, which the Gamepad API does
+        /// not give. False without a replaced view or such a field.
+        bool getReplacedHIDElement(FSDeviceInput input, FSWebHIDElementInfo & info) const;
+
         /// Whether the browser's standard gamepad mapping applies.
         bool usesStandardMapping() const { return _standardMapping; }
 
@@ -99,5 +115,8 @@ namespace freestick
         HIDListing _listing = NotListedThroughHID;
         bool _rumbleUnconfirmed = false;
         bool _pairedIDs = false;
+        const FSWebHIDJoystickDeviceManager * _replacedManager = nullptr;
+        int _replacedHandle = 0;
+        idNumber _replacedID = 0;
     };
 }

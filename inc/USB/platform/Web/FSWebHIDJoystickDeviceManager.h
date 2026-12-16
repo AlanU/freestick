@@ -36,6 +36,18 @@
 
 namespace freestick
 {
+    /// One input report field of a WebHID controller (see
+    /// FSWebHIDJoystickDeviceManager::findElement): its element ID
+    /// ((usage page << 16) | usage), logical range and last value.
+    struct FSWebHIDElementInfo
+    {
+        idNumber elementID = 0;
+        minMaxNumber logicalMin = 0;
+        minMaxNumber logicalMax = 0;
+        bool hasValue = false; ///< a report has been received
+        physicalValueNumber value = 0;
+    };
+
     /// A browser time in milliseconds on the page's performance.now() clock,
     /// as a source time (unavailable when the browser gives 0).
     inline FSTimestamp browserTimestamp(double milliseconds, FSTimestampSource source)
@@ -113,6 +125,14 @@ namespace freestick
         /// Whether the open controller with this handle has Windows' XInput
         /// HID layout (see deviceAdded).
         bool hasXInputLayout(int handle) const;
+        /// The device ID of the open controller with this handle while it is
+        /// listed; 0 while hidden or when no controller has the handle.
+        idNumber listedDeviceID(int handle) const;
+        /// The input report field of the open controller with this handle
+        /// that its mapping gives input (a two-state element, or a range;
+        /// combined triggers give both triggers), listed or hidden: its
+        /// element ID, logical range and last value. False when none.
+        bool findElement(int handle, FSDeviceInput input, FSWebHIDElementInfo & info) const;
         /// Hides the open controller with this handle from listeners, or
         /// lists it again. A hidden controller stays open: its reports still
         /// count for buttonsChangedNear(), and it is still counted by
