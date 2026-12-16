@@ -30,11 +30,34 @@ and must not be misrepresented as being the original software.
 #include "Interfaces/IFSJoystickListener.h"
 namespace freestick
 {
+    class FSUSBMacOSXJoystickDeviceManager;
+
+    /// A HID element of a controller as IOHID reports it.
+    struct FSMacHIDElementInfo
+    {
+        idNumber elementID = 0;           ///< (usage page << 16) | usage
+        minMaxNumber logicalMin = 0;
+        minMaxNumber logicalMax = 0;
+        bool hasValue = false;            ///< a value has been received
+        physicalValueNumber value = 0;    ///< the last raw value
+    };
+
     class FSMacOSXJoystickDeviceManager : public FSMultJoystickDeviceManger
     {
        public:
         FSMacOSXJoystickDeviceManager();
         void update() override;
         virtual ~FSMacOSXJoystickDeviceManager();
+
+        /// For a controller listed through GameController: the IOHID element
+        /// of the same physical controller that gives input, with its logical
+        /// range and last raw value, which GameController does not report.
+        /// IOHID reads such controllers without listing them. False when the
+        /// controller is not listed through GameController, IOHID does not
+        /// decode its reports, or its HID mapping has no element for input.
+        bool getPairedHIDElement(idNumber deviceID, FSDeviceInput input, FSMacHIDElementInfo & info);
+
+       private:
+        FSUSBMacOSXJoystickDeviceManager * _hidManager = nullptr; // owned by managers
     };
 }

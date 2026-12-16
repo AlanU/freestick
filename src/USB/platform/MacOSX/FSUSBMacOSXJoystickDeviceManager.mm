@@ -29,6 +29,7 @@ and must not be misrepresented as being the original software.
 #endif
 
 #include "USB/platform/MacOSX/FSUSBMacOSXJoystickDeviceManager.h"
+#include "USB/platform/MacOSX/FSMacOSXJoystickDeviceManager.h" // FSMacHIDElementInfo
 #include "USB/common/FSUSBJoystickDeviceManager.h"
 #include <CoreFoundation/CoreFoundation.h>
 #include <IOKit/hid/IOHIDLib.h>
@@ -46,7 +47,24 @@ and must not be misrepresented as being the original software.
 #include <stdexcept>
 #include <sstream>
 #include <mach/mach_time.h>
+#include <set>
 using namespace freestick;
+
+// Altered: live managers for requestHIDReconcile (main thread only).
+static std::set<FSUSBMacOSXJoystickDeviceManager *> liveHIDManagers;
+
+void requestHIDReconcile()
+{
+    dispatch_async(dispatch_get_main_queue(), ^{
+        const std::set<FSUSBMacOSXJoystickDeviceManager *> managers = liveHIDManagers;
+        for (FSUSBMacOSXJoystickDeviceManager * manager : managers)
+        {
+            if (liveHIDManagers.count(manager) == 0) continue;
+            freestickDiag("HID reconcile: re-checking HID devices after GameController rejected a generic HID controller");
+            manager->update();
+        }
+    });
+}
 
 FSUSBMacOSXJoystickDeviceManager::FSUSBMacOSXJoystickDeviceManager()
 {
@@ -54,6 +72,7 @@ FSUSBMacOSXJoystickDeviceManager::FSUSBMacOSXJoystickDeviceManager()
     hidManagerGamePad = nullptr;
     hidManagerJoyStick = nullptr;
     IOHIDDeviceToIDMap.clear();
+    liveHIDManagers.insert(this);
 }
 
 unsigned int FSUSBMacOSXJoystickDeviceManager::getDeviceIDFromIOHIDevice(IOHIDDeviceRef deviceRef)
@@ -412,6 +431,8 @@ void FSUSBMacOSXJoystickDeviceManager::gamepadWasAdded(void* inContext, IOReturn
     {
         const bool newlyOwned = !getVendorAndProductFromUniqueID(deviceUniqueID).first;
         connectUniqueIDControllers(deviceUniqueID,FSUSBJoystickDeviceManager::createIdForElement(vendorID,productID));
+        // Altered: keep reading it, unlisted, for the raw values GameController hides.
+        manager->addPairedHIDView(device, deviceUniqueID, vendorID, productID);
         // GameController may already have reported this controller and left it
         // pending; ask it to look again. Only for new entries, so repeated HID
         // callbacks for the same device do not queue repeated refreshes.
@@ -428,6 +449,7 @@ void FSUSBMacOSXJoystickDeviceManager::gamepadWasAdded(void* inContext, IOReturn
 
 void FSUSBMacOSXJoystickDeviceManager::gamepadWasRemoved(void* inContext, IOReturn inResult, void* inSender, IOHIDDeviceRef device) {
     FSUSBMacOSXJoystickDeviceManager * manager = (FSUSBMacOSXJoystickDeviceManager *) inContext;
+    manager->removePairedHIDView(device);
     manager->removeDevice(device);
     EE_DEBUG<<"Gamepad was unplugged"<<std::endl;
 }
@@ -465,6 +487,11 @@ void FSUSBMacOSXJoystickDeviceManager::gamepadAction(void* inContext, IOReturn i
     const FSUSBJoystick * fsDevice = manager->getUSBJoystickDevice(deviceID);
     if(fsDevice) {
         uniqueElementID = FSUSBMacOSXJoystickDeviceManager::createIdForElement(usage,usagePage,elementID,fsDevice->getVendorID(),fsDevice->getProductID());
+    }
+    else
+    {
+        // Altered: not listed; GameController may list it (paired HID view).
+        manager->updatePairedHIDView(device, elementID, elementValue);
     }
 
 
@@ -617,9 +644,11 @@ void FSUSBMacOSXJoystickDeviceManager::update()
 
 FSUSBMacOSXJoystickDeviceManager::~FSUSBMacOSXJoystickDeviceManager()
 {
+    liveHIDManagers.erase(this);
     // Altered: quiesce callbacks before base-class/device destruction. The
     // creating/main run loop is the only supported owner for this backend.
     auto close = [this]() {
+        while (!_pairedHIDViews.empty()) removePairedHIDView(_pairedHIDViews.begin()->first);
         for (const auto & entry : IOHIDDeviceToIDMap) {
             const auto * device = static_cast<const FSUSBMacOSXJoystick *>(getDevice(entry.second));
             if (device) dissconnectUniqueIDControllers(device->getPhysicalDeviceUniqueID());
@@ -639,8 +668,118 @@ FSUSBMacOSXJoystickDeviceManager::~FSUSBMacOSXJoystickDeviceManager()
     else dispatch_sync(dispatch_get_main_queue(), ^{ close(); });
 }
 
+// Altered: paired HID views. GameController lists these controllers; IOHID
+// opens each one as well (the manager's own open does not deliver their
+// values) and keeps the raw value of every input element, for
+// FSMacOSXJoystickDeviceManager::getPairedHIDElement. IOHID decodes only
+// controllers whose reports its descriptor describes (an Xbox controller over
+// Bluetooth); others give no element values.
+void FSUSBMacOSXJoystickDeviceManager::addPairedHIDView(IOHIDDeviceRef device, const std::string & identifier,
+                                                       vendorIDType vendorID, productIDType productID)
+{
+    if (_pairedHIDViews.find(device) != _pairedHIDViews.end() || IOHIDDeviceToIDMap.find(device) != IOHIDDeviceToIDMap.end())
+        return;
+    if (IOHIDDeviceOpen(device, kIOHIDOptionsTypeNone) != kIOReturnSuccess)
+        return;
+    CFRetain(device);
+    PairedHIDView & view = _pairedHIDViews[device];
+    view.identifier = normalizeControllerIdentifier(identifier);
+    view.vendorID = vendorID;
+    view.productID = productID;
+    CFArrayRef elements = IOHIDDeviceCopyMatchingElements(device, NULL, kIOHIDOptionsTypeNone);
+    if (!elements)
+        return;
+    for (CFIndex i = 0; i < CFArrayGetCount(elements); ++i)
+    {
+        IOHIDElementRef element = (IOHIDElementRef)CFArrayGetValueAtIndex(elements, i);
+        const IOHIDElementType type = IOHIDElementGetType(element);
+        if (type != kIOHIDElementTypeInput_Axis && type != kIOHIDElementTypeInput_Button && type != kIOHIDElementTypeInput_Misc)
+            continue;
+        PairedHIDField field;
+        field.cookie = IOHIDElementGetCookie(element);
+        field.elementID = createIdForElement(IOHIDElementGetUsage(element), IOHIDElementGetUsagePage(element),
+                                             field.cookie, vendorID, productID);
+        field.logicalMin = static_cast<minMaxNumber>(IOHIDElementGetLogicalMin(element));
+        field.logicalMax = static_cast<minMaxNumber>(IOHIDElementGetLogicalMax(element));
+        view.fields.push_back(field);
+    }
+    CFRelease(elements);
+}
+
+void FSUSBMacOSXJoystickDeviceManager::removePairedHIDView(IOHIDDeviceRef device, bool close)
+{
+    const auto found = _pairedHIDViews.find(device);
+    if (found == _pairedHIDViews.end())
+        return;
+    _pairedHIDViews.erase(found);
+    if (close)
+        IOHIDDeviceClose(device, kIOHIDOptionsTypeNone);
+    CFRelease(device);
+}
+
+void FSUSBMacOSXJoystickDeviceManager::updatePairedHIDView(IOHIDDeviceRef device, IOHIDElementCookie cookie, physicalValueNumber value)
+{
+    const auto found = _pairedHIDViews.find(device);
+    if (found == _pairedHIDViews.end())
+        return;
+    for (PairedHIDField & field : found->second.fields)
+    {
+        if (field.cookie == cookie)
+        {
+            field.hasValue = true;
+            field.value = value;
+            return;
+        }
+    }
+}
+
+bool FSUSBMacOSXJoystickDeviceManager::findPairedHIDElement(const std::string & identifier, FSDeviceInput input,
+                                                           FSMacHIDElementInfo & info) const
+{
+    if (identifier.empty())
+        return false;
+    for (const auto & entry : _pairedHIDViews)
+    {
+        const PairedHIDView & view = entry.second;
+        if (view.identifier != identifier)
+            continue;
+        const deviceID vendorProductID = createVPId(view.vendorID, view.productID);
+        const auto digital = _usageMapToInputEvent.find(vendorProductID);
+        const auto ranges = _usageMapToInputRangeEvent.find(vendorProductID);
+        for (const PairedHIDField & field : view.fields)
+        {
+            bool gives = false;
+            if (digital != _usageMapToInputEvent.end())
+            {
+                const auto button = digital->second.find(field.elementID);
+                gives = button != digital->second.end() && button->second == input;
+            }
+            if (!gives && ranges != _usageMapToInputRangeEvent.end())
+            {
+                const auto element = ranges->second.find(field.elementID);
+                if (element != ranges->second.end())
+                    for (const FSUSBElementInfoMap & range : element->second)
+                        gives = gives || range.getDeviceInput() == input;
+            }
+            if (!gives)
+                continue;
+            info.elementID = field.elementID;
+            info.logicalMin = field.logicalMin;
+            info.logicalMax = field.logicalMax;
+            info.hasValue = field.hasValue;
+            info.value = field.value;
+            return true;
+        }
+        return false;
+    }
+    return false;
+}
+
 void FSUSBMacOSXJoystickDeviceManager::addDevice(IOHIDDeviceRef  device, const std::string & physicalDeviceUniqueID)
 {
+    // Altered: listed now, so no longer a paired view. It stays open: closing
+    // it would also stop the values IOHID delivers for the listed device.
+    removePairedHIDView(device, false);
     if(IOHIDDeviceToIDMap.find(device) == IOHIDDeviceToIDMap.end())
     {
 

@@ -17,6 +17,11 @@ std::string normalizeControllerIdentifier(const std::string & identifier);
 // GameController-owned device so a controller GameController reported earlier is
 // not lost. Never runs synchronously inside the caller.
 void requestGameControllerReconcile();
+// Altered: the reverse. Asynchronously (main queue) re-run the ownership check of
+// live FSUSBMacOSXJoystickDeviceManager instances for their connected HID devices.
+// Called when GameController rejects a controller (generic HID profile) that the
+// HID side skipped because GameController had not set it up yet.
+void requestHIDReconcile();
 
 // Diagnostics (no behavior change). Enabled at runtime with FREESTICK_DIAG=1 in
 // the environment; output goes to stderr so it works in the harness and in

@@ -1,6 +1,7 @@
 #include "USB/platform/MacOSX/FSMacOSXJoystickDeviceManager.h"
 #include "USB/platform/MacOSX/FSUSBMacOSXJoystickDeviceManager.h"
 #include "USB/platform/iOS/FSMFIJoystickManager.h"
+#include "USB/platform/iOS/FSMFIJoystick.h"
 #include "USB/platform/MacOSX/FSMacUtil.h"
 #import <GameController/GameController.h>
 #include <CoreFoundation/CoreFoundation.h>
@@ -33,6 +34,7 @@ FSMacOSXJoystickDeviceManager::FSMacOSXJoystickDeviceManager()
     FSUSBMacOSXJoystickDeviceManager *macLegacy = new FSUSBMacOSXJoystickDeviceManager;
 
     setManger(macLegacy);
+    _hidManager = macLegacy;
 
     // Preserve native HID ownership priority.
     managers.push_back(unique_ptr_of_managers(macLegacy));
@@ -47,6 +49,15 @@ FSMacOSXJoystickDeviceManager::FSMacOSXJoystickDeviceManager()
 FSMacOSXJoystickDeviceManager::~FSMacOSXJoystickDeviceManager()
 {
     unSetManger();
+}
+
+bool FSMacOSXJoystickDeviceManager::getPairedHIDElement(idNumber deviceID, FSDeviceInput input, FSMacHIDElementInfo & info)
+{
+    const FSBaseDevice * device = getDevice(deviceID);
+    if (!_hidManager || !device || device->getClassType() != FSMFIJoystickType)
+        return false;
+    const auto * controller = static_cast<const FSMFIJoystick *>(device);
+    return _hidManager->findPairedHIDElement(controller->getPairedHIDIdentifier(), input, info);
 }
 
 void FSMacOSXJoystickDeviceManager::update()

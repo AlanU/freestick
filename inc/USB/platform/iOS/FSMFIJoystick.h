@@ -28,6 +28,7 @@ and must not be misrepresented as being the original software.
 #pragma once
 #include "USB/common/FSUSBJoystick.h"
 #include <memory>
+#include <string>
 #define UP_DPAD_MFI_EID    589836
 #define DOWN_DPAD_MFI_EID  589837
 #define LEFT_DPAD_MFI_EID  589838
@@ -86,6 +87,11 @@ namespace freestick
         void stopVibrate() const override;
         unsigned int getVibrationSupport() const override;
         bool vibrateMotors(float weakMotor, float strongMotor, unsigned int durationMilliseconds) const override;
+        /// macOS: the identifier IOHID and GameController share for this
+        /// controller, in normalized form; empty when unknown (always on iOS
+        /// and tvOS). See FSMacOSXJoystickDeviceManager::getPairedHIDElement.
+        void setPairedHIDIdentifier(const std::string & identifier) { _pairedHIDIdentifier = identifier; }
+        const std::string & getPairedHIDIdentifier() const { return _pairedHIDIdentifier; }
     protected:
         void addButtonElement(unsigned int buttonID);
         void addElement(unsigned int buttonID,minMaxNumber min,minMaxNumber max,physicalValueNumber currentValue);
@@ -96,6 +102,7 @@ namespace freestick
         bool _hasOptionButton = false;
         bool _hasHomeButton = false;
         EngineWrapper * hapticEngineWrapper = nullptr;
+        std::string _pairedHIDIdentifier;
 
     };
 }

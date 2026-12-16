@@ -30,8 +30,13 @@ and must not be misrepresented as being the original software.
 #include "USB/common/FSUpdatableJoystickDeviceManager.h"
 #include "Interfaces/IMuitControllerManager.h"
 #include <IOKit/hid/IOHIDLib.h>
+#include <map>
+#include <string>
+#include <vector>
 namespace freestick
 {
+    struct FSMacHIDElementInfo;
+
     class FSUSBMacOSXJoystickDeviceManager : public FSUpdatableJoystickDeviceManager, public IMuitControllerManager
     {
     public:
@@ -50,11 +55,44 @@ namespace freestick
         bool isDeviceInOtherManagers(void * manager, freestick::vendorIDType vendorID, freestick::productIDType prodcutID) override;
         bool removeDeviceFromManagers(freestick::vendorIDType vendorID, freestick::productIDType prodcutID) override;
 
+        /// The element giving input on the unlisted IOHID view of the
+        /// controller with this normalized identifier (one that GameController
+        /// lists). See FSMacOSXJoystickDeviceManager::getPairedHIDElement.
+        bool findPairedHIDElement(const std::string & identifier, FSDeviceInput input, FSMacHIDElementInfo & info) const;
+
     private:
         IOHIDManagerRef  hidManagerGamePad;
         IOHIDManagerRef  hidManagerJoyStick;
         std::map<IOHIDDeviceRef,unsigned int> IOHIDDeviceToIDMap;
         void findDpad(IOHIDDeviceRef device);
+
+        // Controllers that GameController lists: IOHID opens them as well, to
+        // keep their elements' raw values, without listing them or sending
+        // events. Fields are made when the view opens, so input does not
+        // allocate.
+        struct PairedHIDField
+        {
+            IOHIDElementCookie cookie = 0;
+            idNumber elementID = 0;
+            minMaxNumber logicalMin = 0;
+            minMaxNumber logicalMax = 0;
+            bool hasValue = false;
+            physicalValueNumber value = 0;
+        };
+        struct PairedHIDView
+        {
+            std::string identifier; // normalized
+            vendorIDType vendorID = 0;
+            productIDType productID = 0;
+            std::vector<PairedHIDField> fields;
+        };
+        std::map<IOHIDDeviceRef, PairedHIDView> _pairedHIDViews;
+        void addPairedHIDView(IOHIDDeviceRef device, const std::string & identifier,
+                              vendorIDType vendorID, productIDType productID);
+        // close: false when the device is being listed instead; closing it
+        // would also stop the values IOHID delivers for it.
+        void removePairedHIDView(IOHIDDeviceRef device, bool close = true);
+        void updatePairedHIDView(IOHIDDeviceRef device, IOHIDElementCookie cookie, physicalValueNumber value);
     protected:
         virtual void addDevice(FSBaseDevice * device);
         virtual void removeDevice(FSBaseDevice * device);

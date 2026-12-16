@@ -279,6 +279,7 @@ void FSMFIJoystickDeviceManager::addMFIDevice(const void * device)
         }
         uint16_t vendorID = APPLE_VENDER_ID;
         uint16_t productID = MFI_PRODUCT_ID;
+        std::string pairedHIDIdentifier;
        // controller.playerIndex = static_cast<GCControllerPlayerIndex>(contorllerCount++);
 
 #if TARGET_OS_OSX
@@ -290,6 +291,7 @@ void FSMFIJoystickDeviceManager::addMFIDevice(const void * device)
              const char * identifier = [gccontroller respondsToSelector:@selector(identifier)]
                  ? [[gccontroller identifier] UTF8String] : nullptr;
              if (identifier) vpId = getVendorAndProductFromUniqueID(identifier);
+             if (identifier && vpId.first) pairedHIDIdentifier = normalizeControllerIdentifier(identifier);
         }
         else if(@available(macOS 10.9, *))
         {
@@ -314,7 +316,14 @@ void FSMFIJoystickDeviceManager::addMFIDevice(const void * device)
             {
                 if (vpId.first)
                 {
-                    freestickDiag("WARNING: generic-HID GameController was recorded as GameController-owned; HID skipped it");
+                    // Altered: HID skipped it before GameController had set up its
+                    // generic profile (hot plug). Forget that ownership record and
+                    // let HID check the device again; it now keeps it.
+                    freestickDiag("generic-HID GameController was recorded as GameController-owned; returning it to native HID");
+                    if (const char * identifier = [controller respondsToSelector:@selector(identifier)]
+                            ? [[controller identifier] UTF8String] : nullptr)
+                        dissconnectUniqueIDControllers(identifier);
+                    requestHIDReconcile();
                 }
                 freestickDiag("MFI addMFIDevice: REJECTED (generic HID profile; native HID owns it)");
                 return;
@@ -348,6 +357,7 @@ void FSMFIJoystickDeviceManager::addMFIDevice(const void * device)
                                                                 vendorID,
                                                                 productID);
         mfidevice->createEngine(static_cast<const void * >(CFBridgingRetain(controller)));
+        mfidevice->setPairedHIDIdentifier(pairedHIDIdentifier);
         _wordToIDControllerMap[controllerKey] = newId;
         FSUSBDeviceManager::addDevice(mfidevice);
         connectControlesToController(static_cast<const void * >(CFBridgingRetain(controller)),newId);
