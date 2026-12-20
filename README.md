@@ -4,7 +4,7 @@
 
 **A cross-platform game controller and joystick library for C++11.**
 
-FreeStick reads game controllers with one API on every supported platform. It reports connect and disconnect events and named inputs, such as the A button or the left stick.
+FreeStick reads game controllers with one API on every supported platform. It reports connect and disconnect events and named inputs, such as the A button or the left stick. Besides C++, it can be used from C, C#/.NET, Dart/Flutter, Python and Godot through [official bindings](#languages-and-engines).
 
 FreeStick powers the controller support in the GameSalad engine. It has no dependencies beyond the platform SDK and is licensed under the [zlib license](#license).
 
@@ -34,6 +34,19 @@ FreeStick powers the controller support in the GameSalad engine. It has no depen
 | Linux | NULL backend for now (no controller input yet) | Alpha |
 
 On any other platform FreeStick builds with a NULL backend, so code that uses it still compiles and runs, without controllers.
+
+## Languages and engines
+
+| Language or engine | Folder | Package | Example | Status |
+|---|---|---|---|---|
+| C++ | this repository | CMake, [release packages](https://github.com/AlanU/freestick/releases) | [Quick start](#quick-start), [examples/extension](examples/extension) | Stable |
+| C | [bindings/c](bindings/c) | included in the release packages | [minimal.c](bindings/c/examples/minimal.c) | New in 1.1 |
+| Dart and Flutter | [bindings/flutter](bindings/flutter) | `freestick` (pub.dev, not published yet) | [example app](bindings/flutter/example) | Preview |
+| C# and .NET | [bindings/dotnet](bindings/dotnet) | `FreeStick` (NuGet, not published yet) | [Monitor](bindings/dotnet/examples/Monitor) | Preview |
+| Python | [bindings/python](bindings/python) | `freestick` (PyPI, not published yet) | [monitor.py](bindings/python/examples/monitor.py) | Preview |
+| Godot 4 | [bindings/godot](bindings/godot) | addon (Asset Library, not published yet) | [demo project](bindings/godot/project) | Preview |
+
+Platform support differs by binding: for example, .NET, Python and Godot run on macOS, Windows and Linux, and Flutter also on iOS, Android and the web. [bindings/README.md](bindings/README.md) has the full table and which FreeStick version each binding includes.
 
 ## Quick start
 
