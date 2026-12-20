@@ -63,6 +63,13 @@ namespace freestick
         bool hasXInputLayout() const { return _xinputLayout; }
         void setXInputLayout(bool xinputLayout) { _xinputLayout = xinputLayout; }
 
+        /// WebHID: IDs, elements, usages and raw values from the device's
+        /// HID reports, as the browser passes them on.
+        void describe(FSDeviceCapabilities & capabilities) const override;
+        void describeElement(const FSUSBJoyStickInputElement & element,
+                             FSElementCapabilities & capabilities) const override;
+        FSInfoSource getRawValueSource() const override { return FSInfoHardware; }
+
     private:
         int _handle;
         bool _browserRumble;

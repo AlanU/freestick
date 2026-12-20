@@ -105,7 +105,7 @@ cmake --build build/CMake/out/desktop-debug --config Debug --parallel
 build/CMake/out/desktop-debug/CommandLineHarness
 ```
 
-The harness prints controller events as they happen; `--smoke-test` only checks that the library starts. On Windows, use a Visual Studio developer shell; the harness is then in `build/CMake/out/desktop-debug/Debug/`.
+The harness prints controller events as they happen; `--smoke-test` only checks that the library starts. Desktop builds also build the controller-free tests in `tests`; run them with `ctest --test-dir build/CMake/out/desktop-debug -C Debug`. On Windows, use a Visual Studio developer shell; the harness is then in `build/CMake/out/desktop-debug/Debug/`.
 
 | Target | How to build |
 |---|---|
@@ -128,7 +128,7 @@ add_subdirectory(path/to/freestick/build/CMake freestick)
 target_link_libraries(MyApp PRIVATE FreeStick::FreeStick)
 ```
 
-Then `#include "freestick.h"`. The test harness is not built when FreeStick is included this way; set `FREESTICK_BUILD_HARNESS` to change that. FreeStick builds as a static library, except on Android, where it is a shared library.
+Then `#include "freestick.h"`. The test harness, tests and examples are not built when FreeStick is included this way; set `FREESTICK_BUILD_HARNESS`, `FREESTICK_BUILD_TESTS` or `FREESTICK_BUILD_EXAMPLES` to change that. FreeStick builds as a static library, except on Android, where it is a shared library.
 
 ## Controller mappings
 
@@ -163,6 +163,17 @@ On the HID backends (macOS IOHID and WebHID), add or replace mappings at runtime
 `ButtonMisc1` follows SDL's `SDL_GAMEPAD_BUTTON_MISC1`: the extra button below the centre, whatever it does on a given controller (Xbox Series Share, DualSense microphone, Switch Pro Capture).
 
 The built-in HID mappings describe each controller's own HID reports as macOS sees them. On Windows, FreeStick reads Xbox-style controllers through XInput rather than HID.
+
+## Extensions, raw input and capabilities
+
+Every device manager implements `IFSDeviceManager` (`Interfaces/IFSDeviceManager.h`), so code that works with controllers can be written once for every platform. Beyond the listener interface it offers:
+
+- **Capabilities.** `getDeviceCapabilities` and `getElementCapabilities` report what FreeStick knows about a connected controller: its controller API, vendor and product ID, names, buttons, axes, hats and triggers, each element's range and HID usage, the inputs it is mapped to, rumble support, and where the mapping comes from. Every piece of information says where it came from (`FSInfoSource`: the device, the platform, a mapping, or a stand-in value such as the IDs XInput does not give). Nothing is guessed: what a platform does not report is `FSInfoUnknown`.
+- **Raw input.** An `IFSRawInputListener` receives element values as the backend reads them, before mapping, dead zones and normalization, with the element's range and the platform's input time where it is known. IOHID, WebHID and DirectInput report device values; XInput and the browser's Gamepad API report values their platform processed; GameController and Android report no raw values.
+- **Mapping providers.** An `IFSMappingProvider` supplies a mapping for a controller FreeStick has none for. FreeStick resolves a controller's mapping in this order: a mapping the application added with `addMapping`, then a built-in mapping or the platform's own (GameController, XInput, Android, the browser's standard layout), then the registered providers in order, and otherwise no mapping, with elements reported as unknown inputs. `getMappingSource` tells which applied.
+- **Extensions.** An `IFSExtension` packages listeners and providers: the manager calls its `attach` when it is added with `addExtension` and its `detach` when it is removed or the manager is destroyed. Extensions are compiled in (no plug-in loading) and checked against `FREESTICK_EXTENSION_INTERFACE_VERSION`.
+
+A manager belongs to the thread that calls `init()` and `update()`; every call and callback happens on that thread, and FreeStick takes no locks. With no extensions, providers or raw input listeners, FreeStick behaves exactly as before. [examples/extension](examples/extension) is a small extension that prints each controller's capabilities and counts its input.
 
 ## Web backend
 

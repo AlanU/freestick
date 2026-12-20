@@ -78,6 +78,10 @@ namespace freestick
             virtual bool vibrateMotors(float weakMotor, float strongMotor, unsigned int durationMilliseconds) const;
             virtual void vibrate() const;
             virtual void stopVibrate() const;
+            // Altered (2026-12): key codes are buttons and axis codes are
+            // axes, hats or triggers, as Android defines them.
+            virtual void describeElement(const FSUSBJoyStickInputElement & element,
+                                 FSElementCapabilities & capabilities) const;
 
 
     };

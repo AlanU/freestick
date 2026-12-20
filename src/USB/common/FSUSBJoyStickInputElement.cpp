@@ -274,3 +274,16 @@ elementID FSUSBJoyStickInputElement::getParentJoystickId()
 {
     return _parentID;
 }
+
+// Element IDs on the HID backends are (usage page << 16) | usage. On other
+// backends the ID is not a HID usage; see FSUSBJoystick::describeElement.
+uint16_t FSUSBJoyStickInputElement::getHIDUsage()
+{
+    return static_cast<uint16_t>(getJoystickID() & 0xffff);
+}
+
+uint16_t FSUSBJoyStickInputElement::getHIDUsagePage()
+{
+    return static_cast<uint16_t>(getJoystickID() >> 16);
+}
+

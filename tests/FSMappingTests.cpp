@@ -1,0 +1,171 @@
+/**************************************************************************
+Created by Alan Uthoff on 12/19/2026
+Copyright (C) 2026
+
+This Code is free software; you can redistribute it and/or
+modify it under the terms of the zlib/libpng License as published
+by the Free Software Foundation; either
+version 2.1 of the License, or (at your option) any later version.
+This software is provided 'as-is', without any express or implied warranty.
+
+In no event will the authors be held liable for any damages arising from the use of this software.
+
+Permission is granted to anyone to use this software for any purpose,
+including commercial applications, and to alter it and redistribute
+it freely, subject to the following restrictions:
+
+1. The origin of this software must not be misrepresented;
+you must not claim that you wrote the original software.
+If you use this software in a product, an acknowledgment
+in the product documentation would be appreciated but is not required.
+
+2. Altered source versions must be plainly marked as such,
+and must not be misrepresented as being the original software.
+
+3. This notice may not be removed or altered from any source distribution.
+**************************************************************************/
+// FreeStick's mapping behaviour with no extensions, mapping providers or
+// raw input listeners: what applications already rely on.
+#include "FSTestSupport.h"
+
+using namespace fstest;
+
+namespace
+{
+    const vendorIDType vendor = 12345;
+    const productIDType product = 54321;
+    const idNumber testElement = 70000;
+}
+
+FS_TEST(mapping_queries_follow_changes)
+{
+    TestManager manager;
+    manager.init();
+    const idNumber id = manager.connect(vendor, product, {{testElement, 0, 100}});
+    FS_CHECK(!manager.doesDeviceHaveDeviceInput(id, Trigger2));
+    manager.addMapping(vendor, product, testElement, 0, 100, Trigger2, FSInputChanged);
+    FS_CHECK(manager.doesDeviceHaveDeviceInput(id, Trigger2));
+    FS_CHECK(manager.getMappingSource(vendor, product) == FSMappingApplication);
+    manager.removeMappings(vendor, product);
+    FS_CHECK(!manager.doesDeviceHaveDeviceInput(id, Trigger2));
+    FS_CHECK(manager.getMappingSource(vendor, product) == FSMappingNone);
+
+    // Each manager answers from its own mappings.
+    TestManager other;
+    other.init();
+    const idNumber otherID = other.connect(vendor, product, {{testElement, 0, 100}});
+    manager.addMapping(vendor, product, testElement, 0, 100, Trigger2, FSInputChanged);
+    FS_CHECK(manager.doesDeviceHaveDeviceInput(id, Trigger2));
+    FS_CHECK(!other.doesDeviceHaveDeviceInput(otherID, Trigger2));
+
+    // Digital (button) mappings too.
+    FS_CHECK(!manager.doesDeviceHaveDeviceInput(id, ButtonA));
+    manager.addMapping(vendor, product, testElement, ButtonA);
+    FS_CHECK(manager.doesDeviceHaveDeviceInput(id, ButtonA));
+}
+
+FS_TEST(mapping_dead_zone_follows_changes)
+{
+    TestManager manager;
+    manager.init();
+    const idNumber id = manager.connect(vendor, product, {{testElement, 0, 100}});
+    FSUSBJoyStickInputElement & element = manager.element(id, testElement);
+    // Created with no mapping: not an axis, no dead zone.
+    FS_CHECK(!element.getNeedsDeadZone());
+    // Mapped as an axis before it reports a value: a dead zone around the
+    // middle, padded by 5 % of the range.
+    manager.addMapping(vendor, product, testElement, 0, 100, XAxis, FSInputChanged);
+    FS_CHECK(element.getNeedsDeadZone());
+    FS_CHECK(element.getDeadZoneMin() == 45 && element.getDeadZoneMax() == 55);
+    manager.removeMappings(vendor, product);
+    FS_CHECK(!element.getNeedsDeadZone());
+    // Mapped as an axis after it reported a value: around that value.
+    element.setValue(80);
+    manager.addMapping(vendor, product, testElement, 0, 100, YAxis, FSInputChanged);
+    FS_CHECK(element.getNeedsDeadZone());
+    FS_CHECK(element.getDeadZoneMin() == 75 && element.getDeadZoneMax() == 85);
+    manager.addMapping(vendor, product, testElement, 0, 100, XAxis, FSInputChanged);
+    FS_CHECK(element.getDeadZoneMin() == 75 && element.getDeadZoneMax() == 85);
+    manager.removeMappings(vendor, product);
+    manager.addMapping(vendor, product, testElement, 0, 100, DPadUp, FSInputPressed);
+    FS_CHECK(!element.getNeedsDeadZone());
+}
+
+FS_TEST(mapping_built_in_events)
+{
+    TestManager manager;
+    manager.init();
+    EventRecorder events;
+    manager.ListenForAllJoysticksForEventTypes(AllEventTypes, events);
+    const idNumber id = manager.connect(LogitechVendorID, LogitechGamepadF310,
+        {{0x00090001, 0, 1}, {0x0009000c, 0, 1}, {0x00010032, 0, 255}});
+    manager.send(id, 0x00090001, 1);
+    manager.send(id, 0x00090001, 0);
+    manager.send(id, 0x0009000c, 1);
+    manager.send(id, 0x00010032, 255);
+    FS_CHECK(events.events.size() == 5);
+    FS_CHECK(events.events[0].kind == 'c');
+    FS_CHECK(events.events[1].kind == 'D' && events.events[1].input == ButtonA);
+    FS_CHECK(events.events[2].kind == 'U' && events.events[2].input == ButtonA);
+    FS_CHECK(events.events[3].kind == 'D' && events.events[3].input == DPadUp);
+    FS_CHECK(events.events[4].kind == 'M' && events.events[4].input == Trigger1);
+    FS_CHECK(events.events[4].value == 1.0f);
+
+    // Replacing a built-in mapping.
+    manager.removeMappings(LogitechVendorID, LogitechGamepadF310);
+    manager.addMapping(LogitechVendorID, LogitechGamepadF310, 0x00090001, ButtonY);
+    manager.send(id, 0x00090001, 1);
+    FS_CHECK(events.events.back().input == ButtonY);
+    FS_CHECK(manager.getMappingSource(LogitechVendorID, LogitechGamepadF310) == FSMappingApplication);
+    manager.UnListenForAllJoysticksForEventTypes(AllEventTypes, events);
+}
+
+FS_TEST(mapping_source_times_apply_to_one_report)
+{
+    TestManager manager;
+    manager.init();
+    EventRecorder events;
+    manager.ListenForAllJoysticksForEventTypes(AllEventTypes, events);
+    const idNumber id = manager.connect(LogitechVendorID, LogitechGamepadF310, {{0x00090001, 0, 1}});
+    FSTimestamp time;
+    time.nanoseconds = 123456789;
+    time.source = FSTimestampOSEvent;
+    time.domain = FSClockAppleMachAbsolute;
+
+    struct Times : IFSJoystickListener
+    {
+        std::vector<FSTimestamp> seen;
+        void onButtonDown(FSDeviceInputEvent event) override { seen.push_back(event.getSourceTimestamp()); }
+        void onButtonUp(FSDeviceInputEvent event) override { seen.push_back(event.getSourceTimestamp()); }
+        void onStickMove(FSDeviceInputEvent) override {}
+        void onConnect(FSBaseEvent) override {}
+        void onDisconnect(FSBaseEvent) override {}
+    } times;
+    manager.ListenForAllJoysticksForEventTypes(FS_BUTTON_EVENT, times);
+    manager.send(id, 0x00090001, 1);
+    manager.setSourceTimestamp(time);
+    manager.send(id, 0x00090001, 0);
+    manager.setSourceTimestamp(FSTimestamp());
+    manager.send(id, 0x00090001, 1);
+    FS_CHECK(times.seen.size() == 3);
+    FS_CHECK(!times.seen[0].isAvailable());
+    FS_CHECK(times.seen[1].isAvailable() && times.seen[1].nanoseconds == 123456789);
+    FS_CHECK(!times.seen[2].isAvailable());
+    manager.UnListenForAllJoysticksForEventTypes(FS_BUTTON_EVENT, times);
+    manager.UnListenForAllJoysticksForEventTypes(AllEventTypes, events);
+}
+
+FS_TEST(mapping_unknown_inputs_without_mapping)
+{
+    TestManager manager;
+    manager.init();
+    EventRecorder events;
+    manager.ListenForAllJoysticksForEventTypes(AllEventTypes, events);
+    const idNumber id = manager.connect(UnknownVendor, UnknownProduct, {{ButtonElement1, 0, 1}, {HatElement, 0, 7}});
+    manager.send(id, ButtonElement1, 1);
+    manager.send(id, HatElement, 3);
+    FS_CHECK(events.events.size() == 3);
+    FS_CHECK(events.events[1].kind == '?' && events.events[1].input == Unknown_Button);
+    FS_CHECK(events.events[2].input == Unknown_Dpad);
+    manager.UnListenForAllJoysticksForEventTypes(AllEventTypes, events);
+}

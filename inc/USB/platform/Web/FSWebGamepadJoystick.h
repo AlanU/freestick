@@ -108,6 +108,15 @@ namespace freestick
         bool isRumbleUnconfirmed() const { return _rumbleUnconfirmed; }
         void setRumbleUnconfirmed(bool unconfirmed) { _rumbleUnconfirmed = unconfirmed; }
 
+        /// Gamepad API: buttons and axes as the browser lists them, with
+        /// processed values and no HID usages. With the standard mapping
+        /// the browser has mapped the controller.
+        void describe(FSDeviceCapabilities & capabilities) const override;
+        void describeElement(const FSUSBJoyStickInputElement & element,
+                             FSElementCapabilities & capabilities) const override;
+        bool hasPlatformMapping() const override { return _standardMapping; }
+        FSInfoSource getRawValueSource() const override { return FSInfoPlatform; }
+
     private:
         int _handle;
         bool _identified;

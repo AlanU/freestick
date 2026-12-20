@@ -29,6 +29,9 @@ and must not be misrepresented as being the original software.
 
 #include "../../baseClasses/FSBaseManager.h"
 #include "../../Interfaces/IFSDevice.h"
+#include "../../Interfaces/IFSDeviceManager.h"
+#include "../../Interfaces/IFSMappingProvider.h"
+#include "FSExtensionRegistry.h"
 #include "common/FSTypes.h"
 #include <string>
 #include <unordered_map>
@@ -95,9 +98,23 @@ const uint32_t MIFIVenderID = 273;
         FSUSBElementInfoMap(minMaxNumber min,minMaxNumber max,FSDeviceInput inputMapping,FSEventAction typeMapping):_min(min),_max(max),_inputMapping(inputMapping),_typeMapping(typeMapping){}
     };
 
-    class FSUSBDeviceManager : public FSBaseManager
+    class FSUSBJoystick;
+    class FSUSBJoyStickInputElement;
+
+    class FSUSBDeviceManager : public FSBaseManager, public IFSDeviceManager
     {
+    private:
+        std::unordered_map<deviceID,FSMappingSource> _mappingSources; // vendor and product IDs without an entry use FSMappingBuiltIn when the tables have them
+        std::vector<IFSMappingProvider *> _mappingProviders;
+        FSExtensionRegistry _extensions;
+        bool askMappingProviders(FSUSBJoystick & joystick);
+        void collectElementInputs(const FSUSBJoystick & joystick, const FSUSBJoyStickInputElement & element, std::vector<FSDeviceInput> & inputs);
     protected:
+        void willAddDevice(FSBaseDevice * device) override;
+        /// Sends an element's value to the raw input listeners. Backends call
+        /// it with the value they read, before mapping, when
+        /// hasRawInputListeners() is true.
+        void reportElementValue(idNumber deviceID, const FSUSBJoyStickInputElement & element, physicalValueNumber value);
         // vendor with map of products conatins a map of elemnets with a map of input devices with a map string key which it the min-max-inputMapping(pressed, rest ,move)
         /** \todo
          * combind vendor and product ID in to on 64bit key to cut down the size of this type
@@ -118,24 +135,45 @@ const uint32_t MIFIVenderID = 273;
        //add or replace mapping
         //TODO add addMappingForButton
         //void addMappingForButton(unsigned int vendorUSBID,unsigned int productUSBID,unsigned int controlUSBID,FSDeviceInput deviceInput);
-        void addMapping(vendorIDType vendorUSBID, productIDType productUSBID, idNumber controlUSBID,FSDeviceInput deviceInput);
+        void addMapping(vendorIDType vendorUSBID, productIDType productUSBID, idNumber controlUSBID,FSDeviceInput deviceInput) override;
         void addMapping(idNumber deviceID, idNumber controlID, FSDeviceInput deviceInput);
         //add or replace the mapping of the values min..max of an element (sticks, triggers, hat switch values)
-        void addMapping(vendorIDType vendorUSBID, productIDType productUSBID, idNumber controlUSBID, minMaxNumber min, minMaxNumber max, FSDeviceInput deviceInput, FSEventAction action);
+        void addMapping(vendorIDType vendorUSBID, productIDType productUSBID, idNumber controlUSBID, minMaxNumber min, minMaxNumber max, FSDeviceInput deviceInput, FSEventAction action) override;
         //remove every mapping of a vendor and product, built in ones included, so a new mapping can replace it
-        void removeMappings(vendorIDType vendorUSBID, productIDType productUSBID);
+        void removeMappings(vendorIDType vendorUSBID, productIDType productUSBID) override;
         //FSUSBElementInfoMap lookUpDeviceInputFromID(unsigned int deviceID, unsigned int controlID);
         virtual FSUSBElementInfoMap lookUpDeviceInputFromID(idNumber deviceID, idNumber controlID, minMaxNumber min, minMaxNumber max,physicalValueNumber value);
         virtual FSUSBElementInfoMap lookUpDeviceInputFromUSBID( vendorIDType vendorUSBID, productIDType productUSBID , idNumber controlID, minMaxNumber min, minMaxNumber max, physicalValueNumber value, bool forceAnalogLookup = false);
         FSUSBElementInfoMap infoMapForInputType(vendorIDType vendorUSBID, productIDType productUSBID ,FSDeviceInput inputToLookFor );
         virtual bool doesDeviceHaveDeviceInput(idNumber deviceID,FSDeviceInput inputToLookFor);
         virtual bool doesElementHaveDeviceInputForValue(vendorIDType vendorUSBID, productIDType productUSBID ,elementID elementID, FSDeviceInput inputToLookFor );
-        virtual void vibrateController(idNumber deviceID);
+        void vibrateController(idNumber deviceID) override;
+
+        // IFSDeviceManager
+        void update() override {}
+        void getDeviceIDs(std::vector<idNumber> & deviceIDs) override;
+        const FSBaseDevice * getDevice(idNumber deviceID) override {return FSBaseManager::getDevice(deviceID);}
+        bool getDeviceCapabilities(idNumber deviceID, FSDeviceCapabilities & capabilities) override;
+        bool getElementCapabilities(idNumber deviceID, std::vector<FSElementCapabilities> & elements) override;
+        void ListenForAllJoysticksForEventTypes(unsigned int eventFlags, IFSJoystickListener & listener) override
+            {FSBaseManager::ListenForAllJoysticksForEventTypes(eventFlags, listener);}
+        void UnListenForAllJoysticksForEventTypes(unsigned int eventFlags, IFSJoystickListener & listener) override
+            {FSBaseManager::UnListenForAllJoysticksForEventTypes(eventFlags, listener);}
+        void addRawInputListener(IFSRawInputListener & listener) override {FSBaseManager::addRawInputListener(listener);}
+        void removeRawInputListener(IFSRawInputListener & listener) override {FSBaseManager::removeRawInputListener(listener);}
+        FSMappingSource getMappingSource(vendorIDType vendorUSBID, productIDType productUSBID) override;
+        void addMappingProvider(IFSMappingProvider & provider) override;
+        void removeMappingProvider(IFSMappingProvider & provider) override;
+        void stopVibratingController(idNumber deviceID) override;
+        bool vibrateControllerMotors(idNumber deviceID, float weakMotor, float strongMotor, unsigned int durationMilliseconds) override;
+        bool addExtension(IFSExtension & extension) override {return _extensions.add(extension, *this);}
+        void removeExtension(IFSExtension & extension) override {_extensions.remove(extension, *this);}
+
         //creates a 64 bit id from the vendor and product id
         static deviceID createVPId(uint32_t vendor, uint32_t product ) {deviceID newID = product ; return (newID << 32) | vendor;}
 
         FSUSBDeviceManager();
-        virtual void init( );
+        void init( ) override;
         virtual ~FSUSBDeviceManager();
     };
 }

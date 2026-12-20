@@ -58,6 +58,8 @@ def build_library(package, source, cmake):
     options = [
         "-DCMAKE_BUILD_TYPE=Release",
         "-DFREESTICK_BUILD_HARNESS=" + ("ON" if desktop else "OFF"),
+        "-DFREESTICK_BUILD_TESTS=" + ("ON" if desktop else "OFF"),
+        "-DFREESTICK_BUILD_EXAMPLES=" + ("ON" if desktop else "OFF"),
         "-DCMAKE_ARCHIVE_OUTPUT_DIRECTORY_RELEASE=" + str(libdir),
         "-DCMAKE_LIBRARY_OUTPUT_DIRECTORY_RELEASE=" + str(libdir),
         "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY_RELEASE=" + str(build / "bin"),
@@ -106,6 +108,9 @@ def build_library(package, source, cmake):
     if desktop and host_runs(package):
         exe = "CommandLineHarness.exe" if package.startswith("windows-") else "CommandLineHarness"
         run(build / "bin" / exe, "--smoke-test", timeout=30)
+        ctest = Path(cmake).with_name("ctest.exe" if package.startswith("windows-") else "ctest")
+        run(ctest if ctest.is_file() else "ctest", "--test-dir", build, "-C", "Release",
+            "--output-on-failure", timeout=120)
 
     library = libdir / ("FreeStick.lib" if package.startswith("windows-") else
                         "libFreeStick.so" if android else "libFreeStick.a")

@@ -24,6 +24,7 @@ FSMultJoystickDeviceManger::FSMultJoystickDeviceManger()
 
 FSMultJoystickDeviceManger::~FSMultJoystickDeviceManger()
 {
+    _extensions.removeAll(*this);
     managers.clear();
 }
 
@@ -187,7 +188,80 @@ bool FSMultJoystickDeviceManger::doesElementHaveDeviceInputForValue(vendorIDType
          return manager->doesElementHaveDeviceInputForValue( vendorUSBID,  productUSBID , elementID, inputToLookFor );});
 }
 
+void FSMultJoystickDeviceManger::getDeviceIDs(std::vector<idNumber> & deviceIDs)
+{
+    deviceIDs.clear();
+    std::vector<idNumber> managerIDs;
+    for(unique_ptr_of_managers & manager : managers)
+    {
+        manager->getDeviceIDs(managerIDs);
+        deviceIDs.insert(deviceIDs.end(), managerIDs.begin(), managerIDs.end());
+    }
+    std::sort(deviceIDs.begin(), deviceIDs.end());
+}
 
+bool FSMultJoystickDeviceManger::getDeviceCapabilities(idNumber deviceID, FSDeviceCapabilities & capabilities)
+{
+    managerType * manager = findManagerForDevice(deviceID);
+    if(manager == nullptr)
+    {
+        capabilities = FSDeviceCapabilities();
+        return false;
+    }
+    return manager->getDeviceCapabilities(deviceID, capabilities);
+}
 
+bool FSMultJoystickDeviceManger::getElementCapabilities(idNumber deviceID, std::vector<FSElementCapabilities> & elements)
+{
+    managerType * manager = findManagerForDevice(deviceID);
+    if(manager == nullptr)
+    {
+        elements.clear();
+        return false;
+    }
+    return manager->getElementCapabilities(deviceID, elements);
+}
 
+void FSMultJoystickDeviceManger::addRawInputListener(IFSRawInputListener & listener)
+{
+    for(unique_ptr_of_managers & manager : managers)
+        manager->addRawInputListener(listener);
+}
+
+void FSMultJoystickDeviceManger::removeRawInputListener(IFSRawInputListener & listener)
+{
+    for(unique_ptr_of_managers & manager : managers)
+        manager->removeRawInputListener(listener);
+}
+
+// Every backend holds the same application mappings (addMapping goes to all
+// of them); the first one with a source answers.
+FSMappingSource FSMultJoystickDeviceManger::getMappingSource(vendorIDType vendorUSBID, productIDType productUSBID)
+{
+    for(unique_ptr_of_managers & manager : managers)
+    {
+        const FSMappingSource source = manager->getMappingSource(vendorUSBID, productUSBID);
+        if(source != FSMappingNone)
+            return source;
+    }
+    return FSMappingNone;
+}
+
+void FSMultJoystickDeviceManger::addMappingProvider(IFSMappingProvider & provider)
+{
+    for(unique_ptr_of_managers & manager : managers)
+        manager->addMappingProvider(provider);
+}
+
+void FSMultJoystickDeviceManger::removeMappingProvider(IFSMappingProvider & provider)
+{
+    for(unique_ptr_of_managers & manager : managers)
+        manager->removeMappingProvider(provider);
+}
+
+bool FSMultJoystickDeviceManger::vibrateControllerMotors(idNumber deviceID, float weakMotor, float strongMotor, unsigned int durationMilliseconds)
+{
+    managerType * manager = findManagerForDevice(deviceID);
+    return manager != nullptr && manager->vibrateControllerMotors(deviceID, weakMotor, strongMotor, durationMilliseconds);
+}
 

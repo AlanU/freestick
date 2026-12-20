@@ -63,6 +63,34 @@ FSAndroidJoystick::FSAndroidJoystick(int androidDeviceID,
         addElement(motionElementID(range.axis), static_cast<minMaxNumber>(std::lround(range.min)), static_cast<minMaxNumber>(std::lround(range.max)));
 }
 
+void FSAndroidJoystick::describeElement(const FSUSBJoyStickInputElement & element,
+                                        FSElementCapabilities & capabilities) const
+{
+    describeElementValues(element, capabilities, FSInfoPlatform);
+    capabilities.kindSource = FSInfoPlatform;
+    if(!isMotionElementID(element.getJoystickID()))
+    {
+        capabilities.kind = FSElementButton;
+        return;
+    }
+    switch(androidCodeForElementID(element.getJoystickID()))
+    {
+    case AMOTION_EVENT_AXIS_HAT_X:
+    case AMOTION_EVENT_AXIS_HAT_Y:
+        capabilities.kind = FSElementHat;
+        break;
+    case AMOTION_EVENT_AXIS_LTRIGGER:
+    case AMOTION_EVENT_AXIS_RTRIGGER:
+    case AMOTION_EVENT_AXIS_GAS:
+    case AMOTION_EVENT_AXIS_BRAKE:
+        capabilities.kind = FSElementTrigger;
+        break;
+    default:
+        capabilities.kind = FSElementAxis;
+        break;
+    }
+}
+
 void FSAndroidJoystick::addElement(idNumber id, minMaxNumber min, minMaxNumber max)
 {
     FSUSBJoyStickInputElement newElement(id, getJoystickID(), min, max, _vendorID, _productID, nullptr, 0, ++_elementCount);

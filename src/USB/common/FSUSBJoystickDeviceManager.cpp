@@ -67,6 +67,8 @@ void FSUSBJoystickDeviceManager::updateEvents(unsigned int joystickDeviceID,FSUS
 {
     static std::stack<FSUSBElementInfoMap> inputTypes;
     if (elementDevice) {
+        if (hasRawInputListeners())
+            reportElementValue(joystickDeviceID, *elementDevice, elementValue);
         elementDevice->getMapping(elementValue, inputTypes);
         bool isValueVaild = elementDevice->isValueInDeadZone(elementValue);
         while (!inputTypes.empty()) {

@@ -26,6 +26,7 @@
 **************************************************************************/
 #include "USB/platform/Web/FSWebGamepadJoystick.h"
 #include "USB/platform/Web/FSWebHIDJoystickDeviceManager.h"
+#include "USB/platform/Web/FSWebGamepadJoystickDeviceManager.h"
 #include <algorithm>
 #include <emscripten.h>
 
@@ -56,6 +57,32 @@ FSWebGamepadJoystick::FSWebGamepadJoystick(idNumber joyStickID, int handle, bool
     _friendlyName = _vendorIDFriendlyName.empty()
                         ? _productIDFriendlyName
                         : _vendorIDFriendlyName + " " + _productIDFriendlyName;
+}
+
+void FSWebGamepadJoystick::describe(FSDeviceCapabilities & capabilities) const
+{
+    FSUSBJoystick::describe(capabilities);
+    capabilities.api = FSInputAPIWebGamepad;
+    // IDs from the browser's gamepad ID, or from the paired WebHID controller.
+    const FSInfoSource idSource = _identified ? FSInfoPlatform : (_pairedIDs ? FSInfoHardware : FSInfoUnknown);
+    capabilities.vendorIDSource = idSource;
+    capabilities.productIDSource = idSource;
+    capabilities.elementsSource = FSInfoPlatform;
+}
+
+void FSWebGamepadJoystick::describeElement(const FSUSBJoyStickInputElement & element,
+                                           FSElementCapabilities & capabilities) const
+{
+    describeElementValues(element, capabilities, FSInfoPlatform);
+    const idNumber id = element.getJoystickID();
+    typedef FSWebGamepadJoystickDeviceManager Manager;
+    if (id >= Manager::OtherAxis || (id >= Manager::StandardAxis && id < Manager::OtherButton))
+        capabilities.kind = FSElementAxis;
+    else if (FS_isTrigger(Manager::standardInput(id)))
+        capabilities.kind = FSElementTrigger;
+    else
+        capabilities.kind = FSElementButton;
+    capabilities.kindSource = FSInfoPlatform;
 }
 
 bool FSWebGamepadJoystick::setPairedIDs(vendorIDType vendorID, productIDType productID)

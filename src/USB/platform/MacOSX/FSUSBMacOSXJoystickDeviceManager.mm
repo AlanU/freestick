@@ -511,6 +511,8 @@ void FSUSBMacOSXJoystickDeviceManager::gamepadAction(void* inContext, IOReturn i
        sourceTime.source = FSTimestampOSEvent;
        sourceTime.domain = FSClockAppleMachAbsolute;
        manager->setSourceTimestamp(sourceTime);
+       if(manager->hasRawInputListeners())
+           manager->reportElementValue(deviceID, *elementDevice, elementValue);
        elementDevice->getMapping(elementValue,inputTypes);
        bool isValueVaild = elementDevice->isValueInDeadZone(elementValue);
         if(isValueVaild)

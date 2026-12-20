@@ -37,6 +37,8 @@ using namespace freestick;
 FSBaseManager::FSBaseManager()
 {
     _devicIDCreator = nullptr;
+    _rawInputDispatchDepth = 0;
+    _rawInputListenerRemoved = false;
 }
 
 void FSBaseManager::init( )
@@ -64,6 +66,7 @@ FSBaseManager::~FSBaseManager()
         }
     }
     deviceMap.clear();
+    _rawInputListeners.clear();
     _joystickDeviceListeners.clear();
     allJoystickListeners.clear();
     _listenersToCleanUp.clear();
@@ -362,6 +365,7 @@ void FSBaseManager::inputOnDeviceChanged(FreeStickEventType eventType,FSEventAct
 void FSBaseManager::addDevice(FSBaseDevice * device)
 {
     deviceMap[device->getJoystickID()] = device;
+    willAddDevice(device);
     FSBaseEvent newConnectEvent(FS_JOYSTICK_CONNECTED_EVENT,FSInputChanged,std::time(0),device->getJoystickID());
     updateEvent(newConnectEvent);
     EE_DEBUG<<"added device with ID "<<device->getJoystickID()<<std::endl;
@@ -382,6 +386,51 @@ void FSBaseManager::removeDevice(FSBaseDevice * device)
         EE_DEBUG<<"device map "<<deviceMap.size()<<std::endl;
     }
 
+}
+
+void FSBaseManager::addRawInputListener(IFSRawInputListener & listener)
+{
+    if(std::find(_rawInputListeners.begin(), _rawInputListeners.end(), &listener) == _rawInputListeners.end())
+        _rawInputListeners.push_back(&listener);
+}
+
+void FSBaseManager::removeRawInputListener(IFSRawInputListener & listener)
+{
+    std::vector<IFSRawInputListener *>::iterator found = std::find(_rawInputListeners.begin(), _rawInputListeners.end(), &listener);
+    if(found == _rawInputListeners.end())
+        return;
+    if(_rawInputDispatchDepth > 0)
+    {
+        // Removed while listeners are being called: skip it now, erase it
+        // when the call returns.
+        *found = nullptr;
+        _rawInputListenerRemoved = true;
+    }
+    else
+    {
+        _rawInputListeners.erase(found);
+    }
+}
+
+void FSBaseManager::reportRawInput(FSRawInputEvent & event)
+{
+    event.sourceTimestamp = _sourceTimestamp;
+    ++_rawInputDispatchDepth;
+    // Indexed: a listener may add another one during the call.
+    for(size_t index = 0; index < _rawInputListeners.size(); ++index)
+    {
+        IFSRawInputListener * listener = _rawInputListeners[index];
+        if(listener != nullptr)
+            listener->onRawInput(event);
+    }
+    --_rawInputDispatchDepth;
+    if(_rawInputDispatchDepth == 0 && _rawInputListenerRemoved)
+    {
+        _rawInputListeners.erase(std::remove(_rawInputListeners.begin(), _rawInputListeners.end(),
+                                             static_cast<IFSRawInputListener *>(nullptr)),
+                                 _rawInputListeners.end());
+        _rawInputListenerRemoved = false;
+    }
 }
 
 elementID FSBaseManager::getNextID()

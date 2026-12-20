@@ -26,6 +26,8 @@
 */
 #pragma once
 #include "Interfaces/IFSDeviceIDCreator.h"
+#include "Interfaces/IFSDeviceManager.h"
+#include "USB/common/FSExtensionRegistry.h"
 #include "USB/common/FSUpdatableJoystickDeviceManager.h"
 #include "common/FSTypes.h"
 #include <memory>
@@ -36,24 +38,38 @@ typedef std::unique_ptr<managerType> unique_ptr_of_managers;
 
 namespace freestick {
 
-    class FSMultJoystickDeviceManger : public IFSDeviceIDCreator
+    class FSMultJoystickDeviceManger : public IFSDeviceIDCreator, public IFSDeviceManager
     {
     public:
         FSMultJoystickDeviceManger();
         virtual ~FSMultJoystickDeviceManger() override;
-        virtual void update();
-        void init( );
+        virtual void update() override;
+        void init( ) override;
         elementID getNextID() override;
         const FSUSBJoystick * getUSBJoystickDevice(idNumber deviceID){return static_cast<const FSUSBJoystick *>(getDevice(deviceID));}
-        const FSBaseDevice * getDevice(idNumber deviceID);
-        void ListenForAllJoysticksForEventTypes(unsigned int eventFlags,IFSJoystickListener & listener);
-        void UnListenForAllJoysticksForEventTypes(unsigned int eventFlags,IFSJoystickListener & listener);
+        const FSBaseDevice * getDevice(idNumber deviceID) override;
+        void ListenForAllJoysticksForEventTypes(unsigned int eventFlags,IFSJoystickListener & listener) override;
+        void UnListenForAllJoysticksForEventTypes(unsigned int eventFlags,IFSJoystickListener & listener) override;
 
         //add or replace mapping
-         void addMapping(vendorIDType vendorUSBID,productIDType productUSBID, idNumber controlUSBID,FSDeviceInput deviceInput);
+         void addMapping(vendorIDType vendorUSBID,productIDType productUSBID, idNumber controlUSBID,FSDeviceInput deviceInput) override;
          void addMapping(idNumber deviceID, idNumber controlID,FSDeviceInput deviceInput);
-         void addMapping(vendorIDType vendorUSBID,productIDType productUSBID, idNumber controlUSBID, minMaxNumber min, minMaxNumber max, FSDeviceInput deviceInput, FSEventAction action);
-         void removeMappings(vendorIDType vendorUSBID,productIDType productUSBID);
+         void addMapping(vendorIDType vendorUSBID,productIDType productUSBID, idNumber controlUSBID, minMaxNumber min, minMaxNumber max, FSDeviceInput deviceInput, FSEventAction action) override;
+         void removeMappings(vendorIDType vendorUSBID,productIDType productUSBID) override;
+
+         // IFSDeviceManager: each call goes to the backend that has the
+         // device, or to every backend.
+         void getDeviceIDs(std::vector<idNumber> & deviceIDs) override;
+         bool getDeviceCapabilities(idNumber deviceID, FSDeviceCapabilities & capabilities) override;
+         bool getElementCapabilities(idNumber deviceID, std::vector<FSElementCapabilities> & elements) override;
+         void addRawInputListener(IFSRawInputListener & listener) override;
+         void removeRawInputListener(IFSRawInputListener & listener) override;
+         FSMappingSource getMappingSource(vendorIDType vendorUSBID, productIDType productUSBID) override;
+         void addMappingProvider(IFSMappingProvider & provider) override;
+         void removeMappingProvider(IFSMappingProvider & provider) override;
+         bool vibrateControllerMotors(idNumber deviceID, float weakMotor, float strongMotor, unsigned int durationMilliseconds) override;
+         bool addExtension(IFSExtension & extension) override {return _extensions.add(extension, *this);}
+         void removeExtension(IFSExtension & extension) override {_extensions.remove(extension, *this);}
          FSUSBElementInfoMap lookUpDeviceInputFromID(idNumber deviceID, idNumber controlID, minMaxNumber min, minMaxNumber max,physicalValueNumber value);
          FSUSBElementInfoMap infoMapForInputType(vendorIDType vendorUSBID, productIDType productUSBID ,FSDeviceInput inputToLookFor );
 
@@ -62,8 +78,10 @@ namespace freestick {
 
          managerType * findManagerForDevice(idNumber deviceID);
 
-         virtual void vibrateController(idNumber deviceID);
-         virtual void stopVibratingController(idNumber deviceID);
+         virtual void vibrateController(idNumber deviceID) override;
+         virtual void stopVibratingController(idNumber deviceID) override;
+    private:
+         FSExtensionRegistry _extensions;
     protected:
          bool _listeningForEvents;
          std::vector<unique_ptr_of_managers> managers;

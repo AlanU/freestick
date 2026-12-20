@@ -52,6 +52,23 @@ FSWebHIDJoystick::FSWebHIDJoystick(idNumber joyStickID, int handle, vendorIDType
     }
 }
 
+void FSWebHIDJoystick::describe(FSDeviceCapabilities & capabilities) const
+{
+    FSUSBJoystick::describe(capabilities);
+    capabilities.api = FSInputAPIWebHID;
+    capabilities.vendorIDSource = FSInfoHardware;
+    capabilities.productIDSource = FSInfoHardware;
+    capabilities.elementsSource = FSInfoHardware;   // the HID report descriptor
+}
+
+void FSWebHIDJoystick::describeElement(const FSUSBJoyStickInputElement & element,
+                                       FSElementCapabilities & capabilities) const
+{
+    // Element IDs are (usage page << 16) | usage from the report descriptor.
+    describeElementValues(element, capabilities, FSInfoHardware);
+    describeHIDUsage(capabilities, FSInfoHardware, FSInfoHardware);
+}
+
 void FSWebHIDJoystick::setRumbleGamepad(int gamepadHandle)
 {
     _rumbleGamepad = gamepadHandle;

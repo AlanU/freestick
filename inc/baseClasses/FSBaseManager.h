@@ -29,6 +29,7 @@ and must not be misrepresented as being the original software.
 #include <vector>
 #include <unordered_map>
 #include "../Interfaces/IFSJoystickListener.h"
+#include "../Interfaces/IFSRawInputListener.h"
 #include "../Interfaces/IFSJoystickInfo.h"
 #include "../Interfaces/IFSDevice.h"
 #include "../baseClasses/FSBaseDevice.h"
@@ -113,6 +114,12 @@ namespace freestick
 #pragma mark -Advance API
 #endif
        virtual const FSBaseDevice * getDevice(idNumber deviceID);
+        /// Element values before mapping and normalization, on backends that
+        /// have them (see IFSRawInputListener). The listener is not owned;
+        /// remove it before destroying it.
+        virtual void addRawInputListener(IFSRawInputListener & listener);
+        virtual void removeRawInputListener(IFSRawInputListener & listener);
+        bool hasRawInputListeners() const {return !_rawInputListeners.empty();}
     private:
         std::unordered_multimap<FreeStickEventType,std::pair<IFSJoystickListener *,bool> > _joystickDeviceListeners;
         typedef std::unordered_multimap<FreeStickEventType,std::pair<IFSJoystickListener *,bool> >::iterator joystickDeviceListenersItr;
@@ -122,7 +129,17 @@ namespace freestick
         IFSDeviceIDCreator * _devicIDCreator; //if not null called to get next decice id from
         std::vector<std::pair<FreeStickEventType,IFSJoystickListener * > > _listenersToCleanUp;
         FSTimestamp _sourceTimestamp;
+        std::vector<IFSRawInputListener *> _rawInputListeners;
+        unsigned int _rawInputDispatchDepth;
+        bool _rawInputListenerRemoved;
     protected:
+        /// Sends a raw element value to the raw input listeners, with the
+        /// current source timestamp. Backends call it only when
+        /// hasRawInputListeners() is true.
+        void reportRawInput(FSRawInputEvent & event);
+        /// Called by addDevice after the device is in deviceMap and before
+        /// the connect event is sent.
+        virtual void willAddDevice(FSBaseDevice * device) {(void)device;}
         /// Source time of the platform input a backend is reporting: input
         /// events created until the next call carry it. Backends set it before
         /// they report one platform input and reset it (FSTimestamp()) after.

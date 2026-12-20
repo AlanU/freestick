@@ -16,6 +16,11 @@ if(PROJECT_IS_TOP_LEVEL AND NOT ANDROID AND NOT EMSCRIPTEN AND NOT FREESTICK_APP
     set(_harness_default ON)
 endif()
 option(FREESTICK_BUILD_HARNESS "Build the desktop command-line harness" ${_harness_default})
+option(FREESTICK_BUILD_TESTS "Build the controller-free tests (run with ctest)" ${_harness_default})
+option(FREESTICK_BUILD_EXAMPLES "Build the desktop examples" ${_harness_default})
+if(FREESTICK_BUILD_TESTS)
+    enable_testing()
+endif()
 
 # Preserve qmake's shared Android library and static desktop/iOS/tvOS libraries.
 if(ANDROID)
@@ -33,6 +38,7 @@ target_sources(FreeStick PRIVATE
     "${FREESTICK_ROOT}/src/baseClasses/FSBaseEvent.cpp"
     "${FREESTICK_ROOT}/src/baseClasses/FSBaseJoystickInfo.cpp"
     "${FREESTICK_ROOT}/src/baseClasses/FSBaseManager.cpp"
+    "${FREESTICK_ROOT}/src/USB/common/FSExtensionRegistry.cpp"
     "${FREESTICK_ROOT}/src/USB/common/FSMultJoystickDeviceManger.cpp"
     "${FREESTICK_ROOT}/src/USB/common/FSSpinlock.cpp"
     "${FREESTICK_ROOT}/src/USB/common/FSUSBDevice.cpp"
@@ -130,4 +136,39 @@ if(FREESTICK_BUILD_HARNESS)
         find_library(FREESTICK_AppKit_LIBRARY NAMES AppKit REQUIRED)
         target_link_libraries(CommandLineHarness PRIVATE "${FREESTICK_AppKit_LIBRARY}")
     endif()
+endif()
+
+if(FREESTICK_BUILD_EXAMPLES OR FREESTICK_BUILD_TESTS)
+    add_library(FreeStickExampleExtension STATIC "${FREESTICK_ROOT}/examples/extension/FSInputSummaryExtension.cpp")
+    target_include_directories(FreeStickExampleExtension PUBLIC "${FREESTICK_ROOT}/examples/extension")
+    target_link_libraries(FreeStickExampleExtension PUBLIC FreeStick::FreeStick)
+endif()
+
+if(FREESTICK_BUILD_EXAMPLES)
+    if(ANDROID OR EMSCRIPTEN OR FREESTICK_APPLE_MOBILE)
+        message(FATAL_ERROR "The examples are desktop executables; use FREESTICK_BUILD_EXAMPLES=OFF for mobile and web")
+    endif()
+    add_executable(ExtensionExample "${FREESTICK_ROOT}/examples/extension/main.cpp")
+    target_link_libraries(ExtensionExample PRIVATE FreeStickExampleExtension)
+endif()
+
+if(FREESTICK_BUILD_TESTS)
+    if(ANDROID OR EMSCRIPTEN OR FREESTICK_APPLE_MOBILE)
+        message(FATAL_ERROR "The tests run on the build machine; use FREESTICK_BUILD_TESTS=OFF for mobile and web")
+    endif()
+    set(_tests_dir "${FREESTICK_ROOT}/tests")
+    add_executable(FreeStickTests
+        "${_tests_dir}/FSTestMain.cpp"
+        "${_tests_dir}/FSCapabilityTests.cpp"
+        "${_tests_dir}/FSExampleExtensionTests.cpp"
+        "${_tests_dir}/FSExtensionTests.cpp"
+        "${_tests_dir}/FSMappingProviderTests.cpp"
+        "${_tests_dir}/FSMappingTests.cpp"
+        "${_tests_dir}/FSRawInputTests.cpp"
+    )
+    target_link_libraries(FreeStickTests PRIVATE FreeStickExampleExtension)
+    # One CTest test per group of tests (the test name prefix).
+    foreach(_group capabilities example extension mapping provider raw)
+        add_test(NAME FreeStick.${_group} COMMAND FreeStickTests ${_group}_)
+    endforeach()
 endif()

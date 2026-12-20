@@ -73,6 +73,19 @@ independently of FreeStick's logging. The library keeps its default disabled
 EELog configuration; the harness does not enable library diagnostics. This also
 applies to Release builds and the existing qmake harness project.
 
+Desktop builds also build the controller-free tests (`FREESTICK_BUILD_TESTS`)
+and the examples (`FREESTICK_BUILD_EXAMPLES`), both on by default when this
+directory is the top-level project and off for Android, iOS, tvOS and the web.
+Run the tests with CTest:
+
+```sh
+ctest --test-dir build/CMake/out/desktop-debug -C Debug --output-on-failure
+```
+
+`ExtensionExample [seconds]` runs the platform's device manager with the
+example extension in `examples/extension`, printing each controller that
+connects.
+
 The smoke test initializes the platform manager, updates once, and exits without
 opening the Mac HUD. It checks startup/linkage, not physical controller behavior.
 The normal Mac harness runs an AppKit event loop; use its Quit menu to exit.

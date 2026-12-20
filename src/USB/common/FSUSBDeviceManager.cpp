@@ -33,6 +33,8 @@ and must not be misrepresented as being the original software.
 #include <algorithm>
 #include <cstdint>
 #include <array>
+#include "Interfaces/IFSExtension.h"
+#include "common/FreeStickLog.h"
 using namespace freestick;
 //const uint32_t VMSVenderUSBID = 1212;
 //const uint32_t VMSProductUSBID = 49153;
@@ -783,7 +785,7 @@ void FSUSBDeviceManager::init( )
 
 FSUSBDeviceManager::~FSUSBDeviceManager()
 {
-
+    _extensions.removeAll(*this);
 }
 
 void FSUSBDeviceManager::addMapping(unsigned int deviceID,unsigned int controlID,FSDeviceInput deviceInput)
@@ -803,6 +805,7 @@ void FSUSBDeviceManager::addMapping(unsigned int vendorUSBID,unsigned int produc
      *need to put into correct map based on min max
      */
     _usageMapToInputEvent[createVPId(vendorUSBID,productUSBID)][controlUSBID] = deviceInput;
+    _mappingSources[createVPId(vendorUSBID,productUSBID)] = FSMappingApplication;
     updateDevicesForMappingChange(vendorUSBID,productUSBID);
 }
 
@@ -810,6 +813,7 @@ void FSUSBDeviceManager::addMapping(unsigned int vendorUSBID,unsigned int produc
 void FSUSBDeviceManager::addMapping(vendorIDType vendorUSBID, productIDType productUSBID, idNumber controlUSBID, minMaxNumber min, minMaxNumber max, FSDeviceInput deviceInput, FSEventAction action)
 {
     std::vector<FSUSBElementInfoMap> & ranges = _usageMapToInputRangeEvent[createVPId(vendorUSBID,productUSBID)][controlUSBID];
+    _mappingSources[createVPId(vendorUSBID,productUSBID)] = FSMappingApplication;
     for(FSUSBElementInfoMap & range : ranges)
     {
         if(range.getMin() == min && range.getMax() == max)
@@ -828,6 +832,7 @@ void FSUSBDeviceManager::removeMappings(vendorIDType vendorUSBID, productIDType 
     const deviceID vendorProductID = createVPId(vendorUSBID,productUSBID);
     _usageMapToInputEvent.erase(vendorProductID);
     _usageMapToInputRangeEvent.erase(vendorProductID);
+    _mappingSources.erase(vendorProductID);
     updateDevicesForMappingChange(vendorUSBID,productUSBID);
 }
 
@@ -1067,3 +1072,264 @@ void FSUSBDeviceManager::vibrateController(idNumber deviceID)
 {
 
 }
+
+void FSUSBDeviceManager::getDeviceIDs(std::vector<idNumber> & deviceIDs)
+{
+    deviceIDs.clear();
+    deviceIDs.reserve(deviceMap.size());
+    for(const auto & device : deviceMap)
+        deviceIDs.push_back(device.first);
+    std::sort(deviceIDs.begin(), deviceIDs.end());
+}
+
+bool FSUSBDeviceManager::vibrateControllerMotors(idNumber deviceID, float weakMotor, float strongMotor, unsigned int durationMilliseconds)
+{
+    const FSUSBJoystick * joystick = dynamic_cast<const FSUSBJoystick *>(getDevice(deviceID));
+    return joystick != NULL && joystick->vibrateMotors(weakMotor, strongMotor, durationMilliseconds);
+}
+
+void FSUSBDeviceManager::stopVibratingController(idNumber deviceID)
+{
+    const FSUSBJoystick * joystick = dynamic_cast<const FSUSBJoystick *>(getDevice(deviceID));
+    if(joystick != NULL)
+        joystick->stopVibrate();
+}
+
+FSMappingSource FSUSBDeviceManager::getMappingSource(vendorIDType vendorUSBID, productIDType productUSBID)
+{
+    const deviceID vendorProductID = createVPId(vendorUSBID,productUSBID);
+    const auto source = _mappingSources.find(vendorProductID);
+    if(source != _mappingSources.end())
+        return source->second;
+    // Lookups can leave empty entries behind: only entries with a mapping count.
+    const auto buttons = _usageMapToInputEvent.find(vendorProductID);
+    if(buttons != _usageMapToInputEvent.end() && !buttons->second.empty())
+        return FSMappingBuiltIn;
+    const auto ranges = _usageMapToInputRangeEvent.find(vendorProductID);
+    if(ranges != _usageMapToInputRangeEvent.end())
+    {
+        for(const auto & element : ranges->second)
+        {
+            if(!element.second.empty())
+                return FSMappingBuiltIn;
+        }
+    }
+    return FSMappingNone;
+}
+
+void FSUSBDeviceManager::addMappingProvider(IFSMappingProvider & provider)
+{
+    if(std::find(_mappingProviders.begin(), _mappingProviders.end(), &provider) == _mappingProviders.end())
+        _mappingProviders.push_back(&provider);
+}
+
+void FSUSBDeviceManager::removeMappingProvider(IFSMappingProvider & provider)
+{
+    _mappingProviders.erase(std::remove(_mappingProviders.begin(), _mappingProviders.end(), &provider), _mappingProviders.end());
+}
+
+void FSUSBDeviceManager::willAddDevice(FSBaseDevice * device)
+{
+    if(_mappingProviders.empty())
+        return;
+    FSUSBJoystick * joystick = dynamic_cast<FSUSBJoystick *>(device);
+    if(joystick != NULL)
+        askMappingProviders(*joystick);
+}
+
+namespace
+{
+    bool isLogicalInput(FSDeviceInput input)
+    {
+        return input != Unknown && input != Unknown_Axis && input != Unknown_Dpad && input != Unknown_Button &&
+               input != LastValueUp && input != LastInput && input != AllInputs &&
+               input != LastAxis && input != LastDPad && input != LastButton && input != LastTrigger;
+    }
+
+    bool isValidMappingInput(FSDeviceInput input)
+    {
+        return (input >= XAxis && input <= ButtonMisc1) && input != AllInputs && input != LastInput;
+    }
+
+    void addInput(std::vector<FSDeviceInput> & inputs, FSDeviceInput input)
+    {
+        if(FS_isCombinedTriggers(input))
+        {
+            addInput(inputs, Trigger1);
+            addInput(inputs, Trigger2);
+            return;
+        }
+        if(isLogicalInput(input) && std::find(inputs.begin(), inputs.end(), input) == inputs.end())
+            inputs.push_back(input);
+    }
+}
+
+// Asks the mapping providers, in order, for a controller with no mapping.
+// Only for controllers with known vendor and product IDs, which FreeStick's
+// mapping tables are keyed by, and that use those tables.
+bool FSUSBDeviceManager::askMappingProviders(FSUSBJoystick & joystick)
+{
+    if(joystick.hasPlatformMapping())
+        return false;
+    FSMappingRequest request;
+    joystick.describe(request.device);
+    const bool identified = (request.device.vendorIDSource == FSInfoHardware || request.device.vendorIDSource == FSInfoPlatform) &&
+                            (request.device.productIDSource == FSInfoHardware || request.device.productIDSource == FSInfoPlatform);
+    if(!identified)
+        return false;
+    request.vendorID = joystick.getVendorID();
+    request.productID = joystick.getProductID();
+    if(getMappingSource(request.vendorID, request.productID) != FSMappingNone)
+        return false;
+    for(auto & element : joystick)
+    {
+        FSElementCapabilities capabilities;
+        joystick.describeElement(element.second, capabilities);
+        request.elements.push_back(capabilities);
+    }
+
+    std::vector<FSMappingEntry> entries;
+    for(size_t index = 0; index < _mappingProviders.size(); ++index)
+    {
+        IFSMappingProvider * provider = _mappingProviders[index];
+        entries.clear();
+        if(!provider->provideMapping(request, entries))
+            continue;
+        bool valid = !entries.empty();
+        for(const FSMappingEntry & entry : entries)
+        {
+            if(!isValidMappingInput(entry.input) || (entry.isRange && entry.minimum > entry.maximum))
+                valid = false;
+        }
+        if(!valid)
+        {
+            EE_WARNING<<"FreeStick: mapping provider "<<provider->getName()<<" gave an empty or invalid mapping for "
+                      <<request.vendorID<<":"<<request.productID<<"; trying the next one"<<std::endl;
+            continue;
+        }
+        for(const FSMappingEntry & entry : entries)
+        {
+            if(entry.isRange)
+                addMapping(request.vendorID, request.productID, entry.elementID, entry.minimum, entry.maximum, entry.input, entry.action);
+            else
+                addMapping(request.vendorID, request.productID, entry.elementID, entry.input);
+        }
+        _mappingSources[createVPId(request.vendorID, request.productID)] = FSMappingProvider;
+        EE_INFO<<"FreeStick: mapping for "<<request.vendorID<<":"<<request.productID<<" from provider "<<provider->getName()<<std::endl;
+        return true;
+    }
+    return false;
+}
+
+void FSUSBDeviceManager::collectElementInputs(const FSUSBJoystick & joystick, const FSUSBJoyStickInputElement & element,
+                                              std::vector<FSDeviceInput> & inputs)
+{
+    const deviceID vendorProductID = createVPId(joystick.getVendorID(), joystick.getProductID());
+    const idNumber elementID = element.getJoystickID();
+    const auto buttons = _usageMapToInputEvent.find(vendorProductID);
+    if(buttons != _usageMapToInputEvent.end())
+    {
+        const auto entry = buttons->second.find(elementID);
+        if(entry != buttons->second.end())
+            addInput(inputs, entry->second);
+    }
+    const auto ranges = _usageMapToInputRangeEvent.find(vendorProductID);
+    if(ranges != _usageMapToInputRangeEvent.end())
+    {
+        const auto entry = ranges->second.find(elementID);
+        if(entry != ranges->second.end())
+            for(const FSUSBElementInfoMap & range : entry->second)
+                addInput(inputs, range.getDeviceInput());
+    }
+    if(!inputs.empty())
+        return;
+    // Backends that map in code (or key their tables differently) answer
+    // through the lookup: a button pressed, an axis at the middle.
+    const minMaxNumber min = element.getMinValue();
+    const minMaxNumber max = element.getMaxValue();
+    const physicalValueNumber probe = (min == 0 && max == 1) ? 1
+        : static_cast<physicalValueNumber>((static_cast<int64_t>(min) + max) / 2);
+    addInput(inputs, lookUpDeviceInputFromID(joystick.getJoystickID(), elementID, min, max, probe).getDeviceInput());
+}
+
+bool FSUSBDeviceManager::getElementCapabilities(idNumber deviceID, std::vector<FSElementCapabilities> & elements)
+{
+    elements.clear();
+    const FSUSBJoystick * joystick = dynamic_cast<const FSUSBJoystick *>(getDevice(deviceID));
+    if(joystick == NULL)
+        return false;
+    const bool platformMapping = joystick->hasPlatformMapping();
+    const FSMappingSource tableSource = platformMapping ? FSMappingPlatform
+                                                        : getMappingSource(joystick->getVendorID(), joystick->getProductID());
+    for(const auto & entry : *joystick)
+    {
+        FSElementCapabilities capabilities;
+        joystick->describeElement(entry.second, capabilities);
+        collectElementInputs(*joystick, entry.second, capabilities.inputs);
+        if(!capabilities.inputs.empty())
+            capabilities.mappingSource = tableSource == FSMappingNone ? FSMappingBuiltIn : tableSource;
+        // A platform that names its controls says which axes are triggers.
+        if(platformMapping && capabilities.inputs.size() == 1 && FS_isTrigger(capabilities.inputs[0]) &&
+           (capabilities.kind == FSElementAxis || capabilities.kind == FSElementUnknown))
+        {
+            capabilities.kind = FSElementTrigger;
+            capabilities.kindSource = FSInfoPlatform;
+        }
+        elements.push_back(capabilities);
+    }
+    return true;
+}
+
+bool FSUSBDeviceManager::getDeviceCapabilities(idNumber deviceID, FSDeviceCapabilities & capabilities)
+{
+    capabilities = FSDeviceCapabilities();
+    const FSUSBJoystick * joystick = dynamic_cast<const FSUSBJoystick *>(getDevice(deviceID));
+    if(joystick == NULL)
+        return false;
+    joystick->describe(capabilities);
+    if(capabilities.mappingSource == FSMappingNone && !joystick->hasPlatformMapping())
+        capabilities.mappingSource = getMappingSource(joystick->getVendorID(), joystick->getProductID());
+
+    std::vector<FSElementCapabilities> elements;
+    getElementCapabilities(deviceID, elements);
+    for(const FSElementCapabilities & element : elements)
+    {
+        switch(element.kind)
+        {
+        case FSElementButton: ++capabilities.buttonCount; break;
+        case FSElementAxis: ++capabilities.axisCount; break;
+        case FSElementHat: ++capabilities.hatCount; break;
+        case FSElementTrigger: ++capabilities.triggerCount; break;
+        default: ++capabilities.unknownCount; break;
+        }
+        for(FSDeviceInput input : element.inputs)
+            addInput(capabilities.inputs, input);
+    }
+    // Platform-mapped backends answer for inputs that are not tied to one
+    // element. Mapping tables answer for a vendor and product ID, not for the
+    // elements this controller has, so they are not asked.
+    for(int input = XAxis; joystick->hasPlatformMapping() && input <= ButtonMisc1; ++input)
+    {
+        const FSDeviceInput logical = static_cast<FSDeviceInput>(input);
+        if(isLogicalInput(logical) && !FS_isCombinedTriggers(logical) && doesDeviceHaveDeviceInput(deviceID, logical))
+            addInput(capabilities.inputs, logical);
+    }
+    std::sort(capabilities.inputs.begin(), capabilities.inputs.end());
+    if(capabilities.mappingSource == FSMappingNone && !capabilities.inputs.empty())
+        capabilities.mappingSource = FSMappingBuiltIn;
+    return true;
+}
+
+void FSUSBDeviceManager::reportElementValue(idNumber deviceID, const FSUSBJoyStickInputElement & element, physicalValueNumber value)
+{
+    const FSUSBJoystick * joystick = dynamic_cast<const FSUSBJoystick *>(getDevice(deviceID));
+    FSRawInputEvent event;
+    event.deviceID = deviceID;
+    event.elementID = element.getJoystickID();
+    event.value = value;
+    event.minimum = element.getMinValue();
+    event.maximum = element.getMaxValue();
+    event.valueSource = joystick != NULL ? joystick->getRawValueSource() : FSInfoUnknown;
+    reportRawInput(event);
+}
+

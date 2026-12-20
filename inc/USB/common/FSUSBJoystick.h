@@ -29,6 +29,7 @@ and must not be misrepresented as being the original software.
 #include <string>
 #include "FSUSBDevice.h"
 #include "FSUSBJoyStickInputElement.h"
+#include "common/FSCapabilities.h"
 #include <map>
 namespace freestick
 {
@@ -56,6 +57,14 @@ typedef std::map<idNumber,FSUSBJoyStickInputElement > JoyStickElementMap ;
 
     protected:
         FSUSBJoystick();
+        /// For describeElement: the element's ID, range (with rangeSource)
+        /// and whether it has reported a value.
+        static void describeElementValues(const FSUSBJoyStickInputElement & element, FSElementCapabilities & capabilities,
+                                          FSInfoSource rangeSource);
+        /// For describeElement, on backends whose element IDs are
+        /// (usage page << 16) | usage: the HID usage (when usageSource is
+        /// not FSInfoUnknown) and the kind it implies.
+        static void describeHIDUsage(FSElementCapabilities & capabilities, FSInfoSource usageSource, FSInfoSource kindSource);
     public:
 
         ~FSUSBJoystick();
@@ -83,6 +92,27 @@ typedef std::map<idNumber,FSUSBJoyStickInputElement > JoyStickElementMap ;
             return false;
         }
         virtual FSDeviceType getClassType() const {return FSUSBJoystickType;}
+
+        /// What this backend knows about the controller: the API, identity
+        /// with sources, rumble, and where raw values come from. Element
+        /// counts, logical inputs and the mapping source are filled in by the
+        /// manager (IFSDeviceManager::getDeviceCapabilities). Backends
+        /// override it to describe what their platform reports.
+        virtual void describe(FSDeviceCapabilities & capabilities) const;
+        /// What this backend knows about one of its elements: kind, range and
+        /// HID usage, with sources. Logical inputs are filled in by the
+        /// manager.
+        virtual void describeElement(const FSUSBJoyStickInputElement & element, FSElementCapabilities & capabilities) const;
+        /// The platform API names this controller's controls itself
+        /// (GameController, XInput, Android, the browser's standard gamepad
+        /// layout), so FreeStick's mapping tables and mapping providers do
+        /// not apply to it.
+        virtual bool hasPlatformMapping() const;
+        /// Where element values come from: FSInfoHardware (the device's
+        /// reports), FSInfoPlatform (values a platform API processed) or
+        /// FSInfoUnknown (the backend reports no element values).
+        virtual FSInfoSource getRawValueSource() const;
+
         void addInputElement(FSUSBJoyStickInputElement & element);
         JoyStickElementMap getElements() const  { return _inputElementMap; }
         std::vector<idNumber> getElementIds() const;

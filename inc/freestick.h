@@ -36,6 +36,11 @@ and must not be misrepresented as being the original software.
 #include "Interfaces/IFSDevice.h"
 #include "Interfaces/IFSEvent.h"
 #include "Interfaces/IFSJoystickInfo.h" //May remove this header
+#include "Interfaces/IFSDeviceManager.h"
+#include "Interfaces/IFSExtension.h"
+#include "Interfaces/IFSMappingProvider.h"
+#include "Interfaces/IFSRawInputListener.h"
+#include "common/FSCapabilities.h"
 
 #include "USB/common/FSUSBDevice.h"
 #include "USB/common/FSUSBDeviceManager.h"
