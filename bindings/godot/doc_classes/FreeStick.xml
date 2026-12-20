@@ -1,0 +1,449 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="FreeStick" inherits="Node" api_type="extension" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://raw.githubusercontent.com/godotengine/godot/master/doc/class.xsd">
+	<brief_description>
+		Game controllers through FreeStick: connection, mapped input, raw values and vibration.
+	</brief_description>
+	<description>
+		Add a [FreeStick] node to a scene, or make it an autoload, to read game controllers through the FreeStick library. It starts when it enters the scene tree (not in the editor) and stops when it leaves. Each frame, before other nodes process, it reads what the controllers did and emits a signal for each event, in order: [signal controller_connected], [signal input_pressed], [signal input_moved] and so on. It keeps running while the game is paused.
+		FreeStick maps a controller's buttons and axes to named inputs such as [constant INPUT_A] or [constant INPUT_LEFT_X]. Stick values run from [code]-1.0[/code] to [code]1.0[/code]. A trigger is [code]1.0[/code] fully pressed and [code]-1.0[/code] or [code]0.0[/code] at rest, depending on the platform. A control FreeStick has no mapping for emits [signal unmapped_input]: a game can ask the player what it is and add a mapping with [method add_button_mapping].
+		Several [FreeStick] nodes can run at once; each sees every controller. All calls must come from the main thread.
+		[codeblock]
+		func _ready():
+		    $FreeStick.input_pressed.connect(_on_input_pressed)
+		
+		func _on_input_pressed(device_id, input):
+		    if input == FreeStick.INPUT_A:
+		        jump()
+		[/codeblock]
+		[b]Note:[/b] FreeStick reads controllers itself, alongside Godot's own [Input]. It does not drive Godot's input actions ([InputMap]).
+		[b]Note:[/b] Supported on macOS and Windows. Linux builds load and run but do not find controllers yet. Android, iOS and the web are not supported by this extension yet.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="add_button_mapping">
+			<return type="int" enum="Error" />
+			<param index="0" name="vendor_id" type="int" />
+			<param index="1" name="product_id" type="int" />
+			<param index="2" name="element_id" type="int" />
+			<param index="3" name="input" type="int" enum="FreeStick.ControllerInput" />
+			<description>
+				Maps a button element ([param element_id], a HID usage page and usage such as [code]0x00090001[/code] for Button 1) of every controller with this vendor and product ID to [param input]. Replaces FreeStick's built-in mapping for that element. Controllers that are connected pick up the change straight away. Mappings apply on backends that use FreeStick's mapping tables (IOHID on macOS, DirectInput on Windows); other controllers report [constant @GlobalScope.ERR_UNAVAILABLE] or ignore them. Mappings last until the node leaves the tree.
+			</description>
+		</method>
+		<method name="add_range_mapping">
+			<return type="int" enum="Error" />
+			<param index="0" name="vendor_id" type="int" />
+			<param index="1" name="product_id" type="int" />
+			<param index="2" name="element_id" type="int" />
+			<param index="3" name="minimum" type="int" />
+			<param index="4" name="maximum" type="int" />
+			<param index="5" name="input" type="int" enum="FreeStick.ControllerInput" />
+			<param index="6" name="action" type="int" enum="FreeStick.InputAction" default="2" />
+			<description>
+				Maps the values [param minimum] to [param maximum] of an element to [param input]: [constant ACTION_CHANGED] for an axis or trigger, [constant ACTION_PRESSED] for a hat position, [constant ACTION_RELEASED] for a hat's rest position. See [method add_button_mapping].
+			</description>
+		</method>
+		<method name="get_controller">
+			<return type="Dictionary" />
+			<param index="0" name="device_id" type="int" />
+			<description>
+				Describes a connected controller, or returns an empty [Dictionary] for an ID that is not connected. Keys: [code]id[/code], [code]connection[/code] (counts up across connections in this process), [code]name[/code], [code]vendor_name[/code], [code]product_name[/code] (empty when unknown), [code]api[/code] ([enum ControllerApi]), [code]vendor_id[/code], [code]product_id[/code], [code]vendor_id_source[/code] and [code]product_id_source[/code] ([enum InfoSource]; IDs whose source is [constant SOURCE_UNKNOWN] are not real), [code]element_count[/code], [code]button_count[/code], [code]axis_count[/code], [code]hat_count[/code], [code]trigger_count[/code], [code]inputs[/code] (a [PackedInt32Array] of [enum ControllerInput] the controller has), [code]mapping_source[/code] ([enum MappingSource]), [code]raw_value_source[/code] ([enum InfoSource]), [code]force_feedback[/code] and [code]vibration[/code] ([enum VibrationSupport] flags).
+			</description>
+		</method>
+		<method name="get_core_version" qualifiers="static">
+			<return type="String" />
+			<description>
+				The version of the FreeStick library, such as [code]"1.1.0"[/code].
+			</description>
+		</method>
+		<method name="get_device_ids">
+			<return type="PackedInt32Array" />
+			<description>
+				The IDs of the connected controllers.
+			</description>
+		</method>
+		<method name="get_elements">
+			<return type="Dictionary[]" />
+			<param index="0" name="device_id" type="int" />
+			<description>
+				The physical controls (elements) of a connected controller, each a [Dictionary]: [code]id[/code], [code]label[/code] (such as [code]"Button 1"[/code]; empty when the usage has no common name), [code]kind[/code] ([enum ElementKind]), [code]minimum[/code], [code]maximum[/code], [code]usage_page[/code], [code]usage[/code], [code]usage_source[/code] ([enum InfoSource]; usage values are only meaningful when it is not [constant SOURCE_UNKNOWN]), [code]inputs[/code] (the [enum ControllerInput] it is mapped to), [code]mapping_source[/code] and [code]has_reported_value[/code]. Empty for a controller that is not connected.
+			</description>
+		</method>
+		<method name="get_mapping_source">
+			<return type="int" enum="FreeStick.MappingSource" />
+			<param index="0" name="vendor_id" type="int" />
+			<param index="1" name="product_id" type="int" />
+			<description>
+				Where the mapping for this vendor and product ID comes from. [constant MAPPING_COMMUNITY] and [constant MAPPING_AUTOMATIC] are unverified: show the player that some controls may be wrong.
+			</description>
+		</method>
+		<method name="get_value">
+			<return type="float" />
+			<param index="0" name="device_id" type="int" />
+			<param index="1" name="input" type="int" enum="FreeStick.ControllerInput" />
+			<description>
+				The last value of [param input] on a controller: [code]1.0[/code] or [code]0.0[/code] for a button, [code]-1.0[/code] to [code]1.0[/code] for a stick or trigger. [code]0.0[/code] when the input has not reported since the controller connected, or the controller is not connected.
+			</description>
+		</method>
+		<method name="is_pressed">
+			<return type="bool" />
+			<param index="0" name="device_id" type="int" />
+			<param index="1" name="input" type="int" enum="FreeStick.ControllerInput" />
+			<description>
+				[code]true[/code] if [param input] is held down on a controller. For polling in [method Node._process]; the signals report every change.
+			</description>
+		</method>
+		<method name="is_running" qualifiers="const">
+			<return type="bool" />
+			<description>
+				[code]true[/code] while the node is in the tree and FreeStick started. FreeStick does not run in the editor.
+			</description>
+		</method>
+		<method name="load_community_mappings">
+			<return type="int" />
+			<param index="0" name="text" type="String" />
+			<description>
+				Loads mappings in the format of SDL's community controller list (SDL_GameControllerDB), for example a newer copy than the one FreeStick includes. Returns the number of mappings for this platform that were loaded, or [code]0[/code] (with an error message) when [param text] is not such a list. FreeStick never downloads the list itself. Has no effect while [member community_mappings] is [code]false[/code].
+			</description>
+		</method>
+		<method name="remove_mappings">
+			<return type="int" enum="Error" />
+			<param index="0" name="vendor_id" type="int" />
+			<param index="1" name="product_id" type="int" />
+			<description>
+				Removes every mapping of this vendor and product ID, FreeStick's built-in ones included.
+			</description>
+		</method>
+		<method name="rumble">
+			<return type="int" enum="Error" />
+			<param index="0" name="device_id" type="int" />
+			<description>
+				A short vibration at the controller's default strength. [constant @GlobalScope.ERR_UNAVAILABLE] if the controller cannot vibrate, [constant @GlobalScope.ERR_DOES_NOT_EXIST] if it is not connected.
+			</description>
+		</method>
+		<method name="stop_vibration">
+			<return type="int" enum="Error" />
+			<param index="0" name="device_id" type="int" />
+			<description>
+				Stops a vibration. See [method rumble].
+			</description>
+		</method>
+		<method name="vibrate">
+			<return type="int" enum="Error" />
+			<param index="0" name="device_id" type="int" />
+			<param index="1" name="weak" type="float" />
+			<param index="2" name="strong" type="float" />
+			<param index="3" name="duration" type="float" />
+			<description>
+				Vibrates a controller: [param weak] and [param strong] motor strength from [code]0.0[/code] to [code]1.0[/code], for [param duration] seconds. The controller's [code]vibration[/code] flags ([method get_controller]) say what it supports; a controller with one motor uses the stronger value. See [method rumble] for the errors.
+			</description>
+		</method>
+	</methods>
+	<members>
+		<member name="automatic_mappings" type="bool" setter="set_automatic_mappings" getter="is_automatic_mappings" default="true">
+			When a controller is not in FreeStick's built-in mappings or the community list, FreeStick maps the controls whose meaning the controller states clearly (sticks, triggers, the D-pad and the first buttons of a standard layout). It never guesses: other controls report [signal unmapped_input]. Set before the node enters the tree.
+		</member>
+		<member name="community_mappings" type="bool" setter="set_community_mappings" getter="is_community_mappings" default="true">
+			Uses SDL's community controller list for controllers FreeStick has no built-in mapping for. Set before the node enters the tree.
+		</member>
+		<member name="process_mode" type="int" setter="set_process_mode" getter="get_process_mode" overrides="Node" enum="Node.ProcessMode" default="3" />
+		<member name="process_priority" type="int" setter="set_process_priority" getter="get_process_priority" overrides="Node" default="-100" />
+		<member name="raw_input" type="bool" setter="set_raw_input" getter="is_raw_input" default="false">
+			Emits [signal raw_input_changed] with every element's unprocessed value. Off by default: games rarely need it.
+		</member>
+	</members>
+	<signals>
+		<signal name="controller_connected">
+			<param index="0" name="device_id" type="int" />
+			<description>
+				A controller connected. Also emitted for the controllers already connected when the node starts.
+			</description>
+		</signal>
+		<signal name="controller_disconnected">
+			<param index="0" name="device_id" type="int" />
+			<description>
+				A controller disconnected. Its ID can be given to a controller that connects later; the [code]connection[/code] number from [method get_controller] is never reused.
+			</description>
+		</signal>
+		<signal name="events_lost">
+			<param index="0" name="count" type="int" />
+			<description>
+				Events were lost because more arrived in one frame than FreeStick holds. [method is_pressed] and [method get_value] are still correct; compare [method get_device_ids] with the controllers you know, as connections may have been lost too.
+			</description>
+		</signal>
+		<signal name="input_moved">
+			<param index="0" name="device_id" type="int" />
+			<param index="1" name="input" type="int" enum="FreeStick.ControllerInput" />
+			<param index="2" name="value" type="float" />
+			<description>
+				A stick, trigger or other axis moved. [param value] is from [code]-1.0[/code] to [code]1.0[/code].
+			</description>
+		</signal>
+		<signal name="input_pressed">
+			<param index="0" name="device_id" type="int" />
+			<param index="1" name="input" type="int" enum="FreeStick.ControllerInput" />
+			<description>
+				A button, D-pad direction or hat position was pressed.
+			</description>
+		</signal>
+		<signal name="input_released">
+			<param index="0" name="device_id" type="int" />
+			<param index="1" name="input" type="int" enum="FreeStick.ControllerInput" />
+			<description>
+				A button, D-pad direction or hat position was released.
+			</description>
+		</signal>
+		<signal name="raw_input_changed">
+			<param index="0" name="device_id" type="int" />
+			<param index="1" name="element_id" type="int" />
+			<param index="2" name="value" type="int" />
+			<param index="3" name="minimum" type="int" />
+			<param index="4" name="maximum" type="int" />
+			<description>
+				An element's unprocessed value, between [param minimum] and [param maximum], when [member raw_input] is on.
+			</description>
+		</signal>
+		<signal name="unmapped_input">
+			<param index="0" name="device_id" type="int" />
+			<param index="1" name="element_id" type="int" />
+			<param index="2" name="value" type="float" />
+			<description>
+				A control without a mapping changed. [param element_id] identifies it for [method add_button_mapping] and [method add_range_mapping]; [param value] is from [code]-1.0[/code] to [code]1.0[/code].
+			</description>
+		</signal>
+	</signals>
+	<constants>
+		<constant name="INPUT_NONE" value="0" enum="ControllerInput">
+			No input.
+		</constant>
+		<constant name="INPUT_A" value="1" enum="ControllerInput">
+			The bottom face button (A, or Cross on PlayStation).
+		</constant>
+		<constant name="INPUT_B" value="2" enum="ControllerInput">
+			The right face button (B, or Circle).
+		</constant>
+		<constant name="INPUT_X" value="3" enum="ControllerInput">
+			The left face button (X, or Square).
+		</constant>
+		<constant name="INPUT_Y" value="4" enum="ControllerInput">
+			The top face button (Y, or Triangle).
+		</constant>
+		<constant name="INPUT_LEFT_SHOULDER" value="5" enum="ControllerInput">
+			The left shoulder button (LB, L1).
+		</constant>
+		<constant name="INPUT_RIGHT_SHOULDER" value="6" enum="ControllerInput">
+			The right shoulder button (RB, R1).
+		</constant>
+		<constant name="INPUT_LEFT_SHOULDER2" value="7" enum="ControllerInput">
+			The left trigger as a button, on controllers where it is one (L2).
+		</constant>
+		<constant name="INPUT_RIGHT_SHOULDER2" value="8" enum="ControllerInput">
+			The right trigger as a button, on controllers where it is one (R2).
+		</constant>
+		<constant name="INPUT_SELECT" value="9" enum="ControllerInput">
+			Select, Back, View or Share.
+		</constant>
+		<constant name="INPUT_START" value="10" enum="ControllerInput">
+			Start, Menu or Options.
+		</constant>
+		<constant name="INPUT_LEFT_STICK_BUTTON" value="11" enum="ControllerInput">
+			Pressing the left stick (L3).
+		</constant>
+		<constant name="INPUT_RIGHT_STICK_BUTTON" value="12" enum="ControllerInput">
+			Pressing the right stick (R3).
+		</constant>
+		<constant name="INPUT_BUTTON12" value="13" enum="ControllerInput">
+			An extra button without a common name (button 12 of FreeStick's numbering).
+		</constant>
+		<constant name="INPUT_BUTTON13" value="14" enum="ControllerInput">
+			An extra button without a common name (button 13 of FreeStick's numbering).
+		</constant>
+		<constant name="INPUT_BUTTON14" value="15" enum="ControllerInput">
+			An extra button without a common name (button 14 of FreeStick's numbering).
+		</constant>
+		<constant name="INPUT_BUTTON15" value="16" enum="ControllerInput">
+			An extra button without a common name (button 15 of FreeStick's numbering).
+		</constant>
+		<constant name="INPUT_BUTTON16" value="17" enum="ControllerInput">
+			An extra button without a common name (button 16 of FreeStick's numbering).
+		</constant>
+		<constant name="INPUT_CENTER" value="18" enum="ControllerInput">
+			The centre button: the Xbox or PS button.
+		</constant>
+		<constant name="INPUT_BUTTON18" value="19" enum="ControllerInput">
+			An extra button without a common name (button 18 of FreeStick's numbering).
+		</constant>
+		<constant name="INPUT_BUTTON19" value="20" enum="ControllerInput">
+			An extra button without a common name (button 19 of FreeStick's numbering).
+		</constant>
+		<constant name="INPUT_BUTTON20" value="21" enum="ControllerInput">
+			An extra button without a common name (button 20 of FreeStick's numbering).
+		</constant>
+		<constant name="INPUT_BUTTON21" value="22" enum="ControllerInput">
+			An extra button without a common name (button 21 of FreeStick's numbering).
+		</constant>
+		<constant name="INPUT_BUTTON22" value="23" enum="ControllerInput">
+			An extra button without a common name (button 22 of FreeStick's numbering).
+		</constant>
+		<constant name="INPUT_BUTTON23" value="24" enum="ControllerInput">
+			An extra button without a common name (button 23 of FreeStick's numbering).
+		</constant>
+		<constant name="INPUT_BUTTON24" value="25" enum="ControllerInput">
+			An extra button without a common name (button 24 of FreeStick's numbering).
+		</constant>
+		<constant name="INPUT_HOME" value="26" enum="ControllerInput">
+			A Home button, on controllers that report one apart from [constant INPUT_CENTER]. Some systems keep it for themselves.
+		</constant>
+		<constant name="INPUT_MISC1" value="27" enum="ControllerInput">
+			The extra button below the centre: Share on Xbox Series controllers, the microphone button on a DualSense.
+		</constant>
+		<constant name="INPUT_DPAD_UP" value="40" enum="ControllerInput">
+			D-pad up.
+		</constant>
+		<constant name="INPUT_DPAD_DOWN" value="41" enum="ControllerInput">
+			D-pad down.
+		</constant>
+		<constant name="INPUT_DPAD_LEFT" value="42" enum="ControllerInput">
+			D-pad left.
+		</constant>
+		<constant name="INPUT_DPAD_RIGHT" value="43" enum="ControllerInput">
+			D-pad right.
+		</constant>
+		<constant name="INPUT_LEFT_X" value="60" enum="ControllerInput">
+			The left stick's horizontal axis.
+		</constant>
+		<constant name="INPUT_LEFT_Y" value="61" enum="ControllerInput">
+			The left stick's vertical axis.
+		</constant>
+		<constant name="INPUT_RIGHT_X" value="62" enum="ControllerInput">
+			The right stick's horizontal axis.
+		</constant>
+		<constant name="INPUT_RIGHT_Y" value="63" enum="ControllerInput">
+			The right stick's vertical axis.
+		</constant>
+		<constant name="INPUT_X3" value="64" enum="ControllerInput">
+			A third horizontal axis.
+		</constant>
+		<constant name="INPUT_Y3" value="65" enum="ControllerInput">
+			A third vertical axis.
+		</constant>
+		<constant name="INPUT_LEFT_TRIGGER" value="80" enum="ControllerInput">
+			The left analogue trigger: [code]1.0[/code] fully pressed.
+		</constant>
+		<constant name="INPUT_RIGHT_TRIGGER" value="81" enum="ControllerInput">
+			The right analogue trigger: [code]1.0[/code] fully pressed.
+		</constant>
+		<constant name="INPUT_UNKNOWN_BUTTON" value="100" enum="ControllerInput">
+			In [method get_elements]: an element without a mapping that looks like a button.
+		</constant>
+		<constant name="INPUT_UNKNOWN_AXIS" value="101" enum="ControllerInput">
+			In [method get_elements]: an element without a mapping that looks like an axis.
+		</constant>
+		<constant name="INPUT_UNKNOWN_DPAD" value="102" enum="ControllerInput">
+			In [method get_elements]: an element without a mapping that looks like a hat or D-pad.
+		</constant>
+		<constant name="INPUT_UNKNOWN" value="103" enum="ControllerInput">
+			In [method get_elements]: an element without a mapping.
+		</constant>
+		<constant name="INPUT_COMBINED_TRIGGERS" value="120" enum="ControllerInput">
+			For mappings only: an element that reports both triggers on one axis. FreeStick reports it as [constant INPUT_LEFT_TRIGGER] and [constant INPUT_RIGHT_TRIGGER].
+		</constant>
+		<constant name="INPUT_COMBINED_TRIGGERS_REVERSED" value="121" enum="ControllerInput">
+			As [constant INPUT_COMBINED_TRIGGERS], with the direction reversed.
+		</constant>
+		<constant name="INPUT_LAST_VALUE_UP" value="122" enum="ControllerInput">
+			For mappings only: the hat value that releases the hat position pressed before it.
+		</constant>
+		<constant name="ACTION_RELEASED" value="0" enum="InputAction">
+			Released, or at rest.
+		</constant>
+		<constant name="ACTION_PRESSED" value="1" enum="InputAction">
+			Pressed.
+		</constant>
+		<constant name="ACTION_CHANGED" value="2" enum="InputAction">
+			A new value on an axis or trigger.
+		</constant>
+		<constant name="MAPPING_NONE" value="0" enum="MappingSource">
+			No mapping: controls report [signal unmapped_input].
+		</constant>
+		<constant name="MAPPING_APPLICATION" value="1" enum="MappingSource">
+			Mappings the game added with [method add_button_mapping] or [method add_range_mapping].
+		</constant>
+		<constant name="MAPPING_BUILT_IN" value="2" enum="MappingSource">
+			FreeStick's built-in mapping for this controller.
+		</constant>
+		<constant name="MAPPING_PLATFORM" value="3" enum="MappingSource">
+			Mapped by the operating system (Apple's Game Controller framework, XInput, Android, a browser's standard layout).
+		</constant>
+		<constant name="MAPPING_PROVIDER" value="4" enum="MappingSource">
+			Mapped by a FreeStick mapping provider.
+		</constant>
+		<constant name="MAPPING_COMMUNITY" value="5" enum="MappingSource">
+			From SDL's community controller list. Unverified.
+		</constant>
+		<constant name="MAPPING_AUTOMATIC" value="6" enum="MappingSource">
+			FreeStick's automatic mapping of the controls the controller states clearly. Unverified, and possibly incomplete.
+		</constant>
+		<constant name="SOURCE_UNKNOWN" value="0" enum="InfoSource">
+			Not known: the value is a placeholder.
+		</constant>
+		<constant name="SOURCE_DEVICE" value="1" enum="InfoSource">
+			Reported by the controller.
+		</constant>
+		<constant name="SOURCE_PLATFORM" value="2" enum="InfoSource">
+			Reported by the operating system.
+		</constant>
+		<constant name="SOURCE_MAPPING" value="3" enum="InfoSource">
+			From a mapping.
+		</constant>
+		<constant name="SOURCE_OBSERVED" value="4" enum="InfoSource">
+			Worked out from the values the controller sent.
+		</constant>
+		<constant name="SOURCE_SUBSTITUTE" value="5" enum="InfoSource">
+			A stand-in for a value that is not available.
+		</constant>
+		<constant name="ELEMENT_UNKNOWN" value="0" enum="ElementKind">
+			A control of unknown kind.
+		</constant>
+		<constant name="ELEMENT_BUTTON" value="1" enum="ElementKind">
+			A button.
+		</constant>
+		<constant name="ELEMENT_AXIS" value="2" enum="ElementKind">
+			An axis, such as a stick.
+		</constant>
+		<constant name="ELEMENT_HAT" value="3" enum="ElementKind">
+			A hat switch (a D-pad reported as one value).
+		</constant>
+		<constant name="ELEMENT_TRIGGER" value="4" enum="ElementKind">
+			An analogue trigger.
+		</constant>
+		<constant name="API_UNKNOWN" value="0" enum="ControllerApi">
+			Unknown.
+		</constant>
+		<constant name="API_IOHID" value="1" enum="ControllerApi">
+			macOS IOHID.
+		</constant>
+		<constant name="API_GAME_CONTROLLER" value="2" enum="ControllerApi">
+			Apple's Game Controller framework.
+		</constant>
+		<constant name="API_XINPUT" value="3" enum="ControllerApi">
+			Windows XInput.
+		</constant>
+		<constant name="API_DIRECTINPUT" value="4" enum="ControllerApi">
+			Windows DirectInput.
+		</constant>
+		<constant name="VIBRATION_STRENGTH" value="1" enum="VibrationSupport" is_bitfield="true">
+			The strength can be set.
+		</constant>
+		<constant name="VIBRATION_SEPARATE_MOTORS" value="2" enum="VibrationSupport" is_bitfield="true">
+			The weak and strong motors can be set separately.
+		</constant>
+		<constant name="VIBRATION_DURATION" value="4" enum="VibrationSupport" is_bitfield="true">
+			The duration can be set.
+		</constant>
+		<constant name="VIBRATION_STOP" value="8" enum="VibrationSupport" is_bitfield="true">
+			A vibration can be stopped early.
+		</constant>
+	</constants>
+</class>

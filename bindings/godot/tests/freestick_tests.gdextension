@@ -1,0 +1,14 @@
+; The library CMakeLists.txt builds with FREESTICK_GODOT_TESTS=ON.
+[configuration]
+
+entry_symbol = "freestick_godot_init"
+compatibility_minimum = "4.3"
+reloadable = false
+
+[libraries]
+
+macos = "bin/libfreestick_tests.macos.universal.dylib"
+windows.x86_64 = "bin/libfreestick_tests.windows.x86_64.dll"
+windows.arm64 = "bin/libfreestick_tests.windows.arm64.dll"
+linux.x86_64 = "bin/libfreestick_tests.linux.x86_64.so"
+linux.arm64 = "bin/libfreestick_tests.linux.arm64.so"

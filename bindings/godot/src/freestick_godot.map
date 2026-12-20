@@ -1,0 +1,4 @@
+{
+  global: freestick_godot_init;
+  local: *;
+};

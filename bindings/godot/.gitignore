@@ -1,0 +1,11 @@
+# Built by CMakeLists.txt.
+/project/addons/freestick/bin/
+/project/addons/freestick/LICENSE
+/project/addons/freestick/LICENSE.godot-cpp.md
+/tests/bin/
+/dist/
+
+# Godot
+.godot/
+*.import
+*.uid
