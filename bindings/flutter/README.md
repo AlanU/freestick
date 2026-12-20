@@ -33,7 +33,7 @@ about the controller and where that information comes from.
 | Android | Android input devices | The app's Activity must forward controller input (below). |
 | iOS | GameController | Controllers are not available in the simulator. |
 | macOS | IOHID and GameController | |
-| Windows | XInput and DirectInput | Build files are included but this release has not been built or tested on Windows. |
+| Windows | XInput and DirectInput | Builds; not yet tested with controllers. |
 | Web | WebHID and the Gamepad API | A WebAssembly module, included in the package. |
 
 Linux is not supported yet.

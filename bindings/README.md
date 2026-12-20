@@ -27,7 +27,7 @@ package version (`native/MANIFEST.json` in the package records it).
 | macOS | IOHID and GameController | Yes |
 | iOS | GameController (no controller input in the simulator) | Yes |
 | Android | Android input devices (the app forwards input from its Activity) | Yes |
-| Windows | XInput and DirectInput | Build files included; not yet built or tested |
+| Windows | XInput and DirectInput | Builds; not yet tested with controllers |
 | Web | WebHID and the Gamepad API (browser module) | Yes |
 | tvOS | GameController | No |
 | Linux | No controller input yet (the NULL backend) | No |

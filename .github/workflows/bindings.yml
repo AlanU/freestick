@@ -190,14 +190,11 @@ jobs:
           flutter test integration_test -d macos
 
   flutter-windows:
-    name: Flutter example (Windows, not yet verified)
+    name: Flutter example (Windows)
     needs: changes
     if: needs.changes.outputs.flutter == 'true'
     runs-on: windows-2022
     timeout-minutes: 45
-    # The Windows build files have not been verified yet; a failure here is
-    # reported but does not fail the workflow.
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
         with:
@@ -227,6 +224,7 @@ jobs:
           RESULTS: >-
             ${{ needs.changes.result }} ${{ needs.c-api.result }} ${{ needs.flutter.result }}
             ${{ needs.flutter-android.result }} ${{ needs.flutter-apple.result }}
+            ${{ needs.flutter-windows.result }}
         run: |
           echo "results: $RESULTS"
           for result in $RESULTS; do
