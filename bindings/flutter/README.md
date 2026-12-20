@@ -66,9 +66,9 @@ await freestick.close();
 Open FreeStick from the root isolate: it must run on the platform thread on
 Apple platforms and Android, which Flutter merges with the UI thread.
 
-Hot reload keeps FreeStick open. A hot restart does not run `close`, so the
-previous FreeStick instance stays alive until the app quits; restart the app
-fully when that matters.
+Hot reload keeps FreeStick open. A hot restart does not run `close`; in debug
+builds the first `FreeStick.open` after a hot restart closes the instances
+the earlier run left open, and prints how many.
 
 ### Values
 

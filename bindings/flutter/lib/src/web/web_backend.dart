@@ -48,15 +48,31 @@ Future<void> _loadScript(String url) {
 
 _Module? _module;
 
+// A hot restart keeps the page: the module the earlier run loaded is reused,
+// so its contexts can be closed (closeLeftoverContexts).
+const _moduleProperty = 'freestickModuleInstance';
+
 Future<_Module> _loadModule() async {
   if (_module != null) return _module!;
+  final loaded = globalContext.getProperty<JSObject?>(_moduleProperty.toJS);
+  if (loaded != null) return _module = _Module(loaded);
   final url = FreeStick.webModuleUrl;
   if (!globalContext.has('createFreeStickModule')) await _loadScript(url);
   final base = url.substring(0, url.lastIndexOf('/') + 1);
   final config = JSObject()
     ..setProperty('locateFile'.toJS, ((JSString path, JSAny? _) => '$base${path.toDart}'.toJS).toJS);
   final promise = globalContext.callMethod<JSPromise<JSObject>>('createFreeStickModule'.toJS, config);
-  return _module = _Module(await promise.toDart);
+  final instance = await promise.toDart;
+  globalContext.setProperty(_moduleProperty.toJS, instance);
+  return _module = _Module(instance);
+}
+
+Future<int> closeLeftoverContexts() async {
+  try {
+    return (await _loadModule()).call('freestick_destroy_all').toDartInt;
+  } on Object {
+    return 0; // opening FreeStick reports it
+  }
 }
 
 Future<FreeStickBackend> createFreeStickBackend({required int eventCapacity, required bool rawInput}) async {

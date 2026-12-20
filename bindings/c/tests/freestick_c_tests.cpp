@@ -204,6 +204,52 @@ FS_TEST(c_contexts_one_after_another)
     freestick_destroy(second);
 }
 
+FS_TEST(c_destroy_all)
+{
+    TestManager manager;
+    manager.init();
+    freestick_options options;
+    std::memset(&options, 0, sizeof(options));
+    options.struct_size = sizeof(options);
+    options.api_version = FREESTICK_C_VERSION;
+    freestick_context * contexts[3] = {NULL, NULL, NULL};
+    for (freestick_context *& context : contexts)
+        FS_CHECK(freestick_c::createWithManager(&options, &manager, &context) == FREESTICK_OK);
+    freestick_destroy(contexts[1]);              // one from the middle of the list
+    FS_CHECK(freestick_destroy_all() == 2);
+    FS_CHECK(freestick_destroy_all() == 0);
+    // A context made afterwards works and is destroyed by the next call.
+    freestick_context * next = NULL;
+    FS_CHECK(freestick_c::createWithManager(&options, &manager, &next) == FREESTICK_OK);
+    const idNumber id = manager.connect(LogitechVendorID, LogitechGamepadF310, f310);
+    manager.send(id, 0x00090001, 1);
+    std::vector<freestick_event> events(8);
+    uint32_t count = 0;
+    FS_CHECK(freestick_read_events(next, events.data(), 8, sizeof(freestick_event), &count) == FREESTICK_OK);
+    FS_CHECK(count == 2);
+    FS_CHECK(freestick_destroy_all() == 1);
+}
+
+FS_TEST(c_destroy_all_this_thread_only)
+{
+    TestManager manager;
+    manager.init();
+    freestick_options options;
+    std::memset(&options, 0, sizeof(options));
+    options.struct_size = sizeof(options);
+    options.api_version = FREESTICK_C_VERSION;
+    freestick_context * mine = NULL;
+    FS_CHECK(freestick_c::createWithManager(&options, &manager, &mine) == FREESTICK_OK);
+    uint32_t otherThread = 99;
+    std::thread([&] {
+        freestick_context * theirs = NULL;
+        if (freestick_c::createWithManager(&options, &manager, &theirs) == FREESTICK_OK)
+            otherThread = freestick_destroy_all();  // its own context only
+    }).join();
+    FS_CHECK(otherThread == 1);
+    FS_CHECK(freestick_destroy_all() == 1);
+}
+
 FS_TEST(c_unknown_input_and_source_time)
 {
     Fixture fixture;

@@ -3,5 +3,7 @@
 import 'backend.dart';
 import 'models.dart';
 
+Future<int> closeLeftoverContexts() async => 0;
+
 Future<FreeStickBackend> createFreeStickBackend({required int eventCapacity, required bool rawInput}) =>
     Future.error(const FreeStickException(FreeStickException.unavailable, 'FreeStick is not available on this platform'));

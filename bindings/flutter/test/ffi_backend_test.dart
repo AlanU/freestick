@@ -75,6 +75,18 @@ void main() {
     return id;
   }
 
+  test('destroyAll closes the contexts left open on this thread', () {
+    hooks.open().close();
+    hooks.open(); // left open, as by an earlier run
+    // setUp's backend and the one left open; the closed one is not counted.
+    expect(hooks.functions.destroyAll(), 2);
+    expect(hooks.functions.destroyAll(), 0);
+    backend = hooks.open(); // for tearDown
+    final id = plug(logitech, f310);
+    backend.update();
+    expect(backend.deviceIds(), contains(id));
+  });
+
   test('versions and the clock', () {
     expect(backend.apiVersion >> 16, 1);
     expect(backend.coreVersion, matches(RegExp(r'^\d+\.\d+\.\d+')));

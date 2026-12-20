@@ -26,14 +26,33 @@ class FreeStick {
   final FreeStickBackend _backend;
   bool _closed = false;
 
+  /// Whether [open] ran in this isolate (static fields start over on a hot
+  /// restart).
+  static bool _openedBefore = false;
+
   /// Opens FreeStick. [eventCapacity] events are kept between reads; when
   /// more arrive, the rest are counted and reported by [EventsLost].
   /// [rawInput] queues [RawInput] events from the start.
   ///
   /// On the web the FreeStick module is loaded first. Throws
   /// [FreeStickException] when FreeStick cannot start.
+  ///
+  /// In debug builds (assertions on), the first [open] after the program
+  /// starts or hot restarts first closes the FreeStick instances that an
+  /// earlier run left open on this thread, as a hot restart never calls
+  /// [close].
   static Future<FreeStick> open({int eventCapacity = 1024, bool rawInput = false}) async {
     if (eventCapacity < 1) throw ArgumentError.value(eventCapacity, 'eventCapacity');
+    var debug = false;
+    assert(debug = true);
+    if (debug && !_openedBefore) {
+      final closed = await closeLeftoverContexts();
+      if (closed > 0) {
+        // ignore: avoid_print
+        print('FreeStick: closed $closed instance${closed == 1 ? '' : 's'} left open by an earlier run (hot restart)');
+      }
+    }
+    _openedBefore = true;
     final backend = await createFreeStickBackend(eventCapacity: eventCapacity, rawInput: rawInput);
     final freestick = FreeStick._(backend);
     final host = FreeStickHost.current;

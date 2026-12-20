@@ -44,6 +44,14 @@ FreestickFunctions loadFreeStickFunctions() {
   }
 }
 
+Future<int> closeLeftoverContexts() async {
+  try {
+    return loadFreeStickFunctions().destroyAll();
+  } on FreeStickException {
+    return 0; // opening FreeStick reports it
+  }
+}
+
 Future<FreeStickBackend> createFreeStickBackend({required int eventCapacity, required bool rawInput}) async =>
     FfiBackend.create(loadFreeStickFunctions(), eventCapacity: eventCapacity, rawInput: rawInput);
 

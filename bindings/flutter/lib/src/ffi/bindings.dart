@@ -149,6 +149,7 @@ class FreestickFunctions {
             int Function(Pointer<FreestickOptions>, Pointer<Pointer<Void>>)>('freestick_create'),
         destroy = library.lookupFunction<Void Function(Pointer<Void>), void Function(Pointer<Void>)>(
             'freestick_destroy'),
+        destroyAll = library.lookupFunction<Uint32 Function(), int Function()>('freestick_destroy_all'),
         update = library.lookupFunction<Int32 Function(Pointer<Void>), int Function(Pointer<Void>)>(
             'freestick_update'),
         lastError = library.lookupFunction<Pointer<Utf8> Function(Pointer<Void>),
@@ -194,6 +195,7 @@ class FreestickFunctions {
   final int Function() nowNs;
   final int Function(Pointer<FreestickOptions>, Pointer<Pointer<Void>>) create;
   final void Function(Pointer<Void>) destroy;
+  final int Function() destroyAll;
   final int Function(Pointer<Void>) update;
   final Pointer<Utf8> Function(Pointer<Void>) lastError;
   final int Function(Pointer<Void>, Pointer<FreestickEvent>, int, int, Pointer<Uint32>) readEvents;

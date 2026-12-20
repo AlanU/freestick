@@ -69,7 +69,9 @@ and prints button presses.
   another thread return `FREESTICK_ERROR_WRONG_THREAD`. On Apple platforms and
   Android create it on the main thread, where the platform delivers controller
   input; on Apple platforms that thread's run loop must run. There are no
-  callbacks and no locks.
+  callbacks and no locks. `freestick_destroy_all` destroys every context the
+  calling thread created and has not destroyed, for environments that restart
+  an application's code inside a running process (a development hot restart).
 - **Memory.** The caller provides every buffer; nothing returned points into
   FreeStick except the constant strings of `freestick_core_version` and
   `freestick_status_name` and the message of `freestick_last_error` (valid

@@ -4,3 +4,5 @@
   events, raw input, mappings and rumble on Android, iOS, macOS and the web,
   through the FreeStick C API 1.0. Windows build files are included but not
   yet tested.
+- In debug builds, the first `FreeStick.open` after a hot restart closes the
+  FreeStick instances the earlier run left open (C API `freestick_destroy_all`).

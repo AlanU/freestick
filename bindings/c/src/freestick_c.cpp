@@ -59,6 +59,10 @@ namespace
     }
 
     const uint32_t defaultEventCapacity = 1024;
+
+    // The contexts created on this thread and not yet destroyed, newest
+    // first (freestick_destroy_all). Each thread has its own list, so no lock.
+    thread_local freestick_context * threadContexts = NULL;
     const uint32_t maximumEventCapacity = 1u << 20;
 
     struct InputName
@@ -184,6 +188,8 @@ struct freestick_context : public IFSJoystickListener, public IFSRawInputListene
     std::string lastError;
     std::unique_ptr<FreeStickDeviceManager> platformManager;
     IFSDeviceManager * manager;
+    freestick_context * older = NULL; // this thread's contexts (threadContexts)
+    freestick_context * newer = NULL;
 
     // Queues an event; once the queue is full, later events are counted as
     // lost until the reader has made room for the overflow event.
@@ -375,6 +381,10 @@ freestick_status freestick_c::createWithManager(const freestick_options * option
         context->rawInput = true;
         context->manager->addRawInputListener(*context);
     }
+    context->older = threadContexts;
+    if (threadContexts != NULL)
+        threadContexts->newer = context;
+    threadContexts = context;
     *out_context = context;
     return FREESTICK_OK;
 }
@@ -420,7 +430,25 @@ void freestick_destroy(freestick_context * context)
     if (context->rawInput)
         context->manager->removeRawInputListener(*context);
     context->manager->UnListenForAllJoysticksForEventTypes(listenedEvents, *context);
+    // The owner thread created it, so it is in this thread's list.
+    if (context->newer != NULL)
+        context->newer->older = context->older;
+    else
+        threadContexts = context->older;
+    if (context->older != NULL)
+        context->older->newer = context->newer;
     delete context;
+}
+
+uint32_t freestick_destroy_all(void)
+{
+    uint32_t destroyed = 0;
+    while (threadContexts != NULL)
+    {
+        freestick_destroy(threadContexts);  // removes it from the list
+        ++destroyed;
+    }
+    return destroyed;
 }
 
 freestick_status freestick_update(freestick_context * context)

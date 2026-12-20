@@ -339,6 +339,12 @@ FREESTICK_C_FUNCTION(freestick_status) freestick_create(const freestick_options 
 /* Stops the backends and frees the context, on the owner thread (from
  * another thread it does nothing). Null is ignored. */
 FREESTICK_C_FUNCTION(void) freestick_destroy(freestick_context *context);
+/* Destroys every context created on the calling thread that is not yet
+ * destroyed, and returns how many. For environments that restart an
+ * application's code inside a running process (a development hot restart, for
+ * example), where the earlier code's contexts would otherwise stay open.
+ * Contexts made on other threads are not touched. */
+FREESTICK_C_FUNCTION(uint32_t) freestick_destroy_all(void);
 /* Reads new input on backends that poll and queues events. */
 FREESTICK_C_FUNCTION(freestick_status) freestick_update(freestick_context *context);
 /* The message of the last error on this context ("" when none); valid until
