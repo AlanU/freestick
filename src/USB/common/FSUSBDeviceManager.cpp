@@ -139,8 +139,9 @@ FSUSBDeviceManager::FSUSBDeviceManager()
     //First ps2 port
     _usageMapToInputEvent[createVPId(HVG2VendorID,HVG2TwinPS2)][589827] =  ButtonA;
     _usageMapToInputEvent[createVPId(HVG2VendorID,HVG2TwinPS2)][589826] =  ButtonB;
-    _usageMapToInputEvent[createVPId(HVG2VendorID,HVG2TwinPS2)][589828] =  ButtonY;
-    _usageMapToInputEvent[createVPId(HVG2VendorID,HVG2TwinPS2)][589825] =  ButtonX;
+    // Square sends button 4 and Triangle button 1 (checked on hardware).
+    _usageMapToInputEvent[createVPId(HVG2VendorID,HVG2TwinPS2)][589828] =  ButtonX;
+    _usageMapToInputEvent[createVPId(HVG2VendorID,HVG2TwinPS2)][589825] =  ButtonY;
 
     _usageMapToInputEvent[createVPId(HVG2VendorID,HVG2TwinPS2)][589831] =  LeftShoulder;
     _usageMapToInputEvent[createVPId(HVG2VendorID,HVG2TwinPS2)][589832] =  RightShoulder;
