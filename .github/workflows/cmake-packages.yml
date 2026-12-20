@@ -1,7 +1,7 @@
 name: FreeStick release packages
 
 # Pull requests and pushes to master build every package as a check, unless
-# they change only the Flutter package (bindings/flutter, checked by
+# they change only the language bindings' own folders (checked by
 # bindings.yml). A manual run always builds every package. A GitHub release is
 # made only by a manual run on master with "Create a GitHub release" ticked;
 # it is tagged v<version> from inc/freestick.h. "Release packages result"
@@ -51,7 +51,8 @@ jobs:
             native=false
             while IFS= read -r file; do
               case "$file" in
-                bindings/flutter/*|.github/workflows/bindings.yml) ;;
+                bindings/flutter/*|bindings/dotnet/*|bindings/python/*|bindings/godot/*|bindings/tool/*) ;;
+                .github/workflows/bindings.yml) ;;
                 *) native=true ;;
               esac
             done <<< "$files"

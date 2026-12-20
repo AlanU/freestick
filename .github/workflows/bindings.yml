@@ -1,10 +1,10 @@
 name: FreeStick bindings
 
-# Tests the C API (bindings/c) and FreeStick for Flutter (bindings/flutter).
-# Pull requests and pushes run the jobs for what changed: a change to the core,
-# the C API or the build runs everything; a change to the Flutter package only
-# runs the Flutter jobs. A manual run runs everything. Nothing is published:
-# the Flutter job only checks the package with "flutter pub publish --dry-run".
+# Tests the C API (bindings/c) and the bindings: Flutter, .NET, Python and
+# Godot. Pull requests and pushes run the jobs for what changed: a change to
+# the core, the C API or the build runs everything; a change to one binding
+# only runs its jobs. A manual run runs everything. Nothing is published: the
+# jobs build and check the packages and keep them as workflow artifacts.
 # "Bindings result" always reports, also when jobs were skipped: require that
 # check.
 on:
@@ -19,6 +19,9 @@ permissions:
 env:
   FLUTTER_VERSION: 3.50.1
   EMSDK_VERSION: 7.0.5
+  DOTNET_VERSION: 10.0.x
+  GODOT_VERSION: 4.7.2
+  GODOT_MINIMUM_VERSION: '4.3'
 
 jobs:
   changes:
@@ -28,6 +31,9 @@ jobs:
     outputs:
       c: ${{ steps.detect.outputs.c }}
       flutter: ${{ steps.detect.outputs.flutter }}
+      dotnet: ${{ steps.detect.outputs.dotnet }}
+      python: ${{ steps.detect.outputs.python }}
+      godot: ${{ steps.detect.outputs.godot }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -44,27 +50,46 @@ jobs:
           # When unsure (a manual run, a new branch, history missing), run everything.
           c=true
           flutter=true
+          dotnet=true
+          python=true
+          godot=true
           base="${PR_BASE:-$PUSH_BEFORE}"
           if [ "$EVENT" != workflow_dispatch ] && [ -n "$base" ] && [ "$base" != 0000000000000000000000000000000000000000 ] \
              && files="$(git diff --name-only "$base" "$GITHUB_SHA")" && [ -n "$files" ]; then
             c=false
             flutter=false
+            dotnet=false
+            python=false
+            godot=false
             while IFS= read -r file; do
               case "$file" in
                 bindings/flutter/*) flutter=true ;;
-                # The Flutter package bundles these.
-                inc/*|src/*|bindings/c/*|build/CMake/CMakeLists.txt|LICENSE) c=true; flutter=true ;;
-                tests/*|examples/*|build/CMake/*) c=true ;;
+                bindings/dotnet/*) dotnet=true ;;
+                bindings/python/*) python=true ;;
+                bindings/godot/*) godot=true ;;
+                # The Flutter and Python packages copy FreeStick's sources with it.
+                bindings/tool/*) flutter=true; python=true ;;
+                # Every binding is built on these.
+                inc/*|src/*|bindings/c/*|build/CMake/CMakeLists.txt|LICENSE)
+                  c=true; flutter=true; dotnet=true; python=true; godot=true ;;
+                # The test controllers of the binding tests.
+                tests/*) c=true; flutter=true; dotnet=true; python=true; godot=true ;;
+                examples/*|build/CMake/*) c=true ;;
                 # Documentation and other workflows.
                 *.md|*.txt|doc/*|Doxyfile|Jenkinsfile|.github/workflows/docs.yml|.github/workflows/cmake-packages.yml) ;;
                 # Anything else, this workflow included: run everything.
-                *) c=true; flutter=true ;;
+                *) c=true; flutter=true; dotnet=true; python=true; godot=true ;;
               esac
             done <<< "$files"
           fi
-          echo "c=$c" >> "$GITHUB_OUTPUT"
-          echo "flutter=$flutter" >> "$GITHUB_OUTPUT"
-          echo "C API: $c, Flutter: $flutter"
+          {
+            echo "c=$c"
+            echo "flutter=$flutter"
+            echo "dotnet=$dotnet"
+            echo "python=$python"
+            echo "godot=$godot"
+          } >> "$GITHUB_OUTPUT"
+          echo "C API: $c, Flutter: $flutter, .NET: $dotnet, Python: $python, Godot: $godot"
 
   c-api:
     name: C API (${{ matrix.os }})
@@ -211,9 +236,263 @@ jobs:
           cd bindings/flutter/example
           flutter build windows --debug
 
+  dotnet:
+    name: .NET (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.dotnet == 'true'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            platforms: linux-x64
+          - os: ubuntu-24.04-arm
+            platforms: linux-arm64
+          - os: macos-15
+            platforms: osx
+          # Also builds for 32-bit and ARM64 Windows, which it cannot run.
+          - os: windows-2022
+            platforms: win-x64 win-x86 win-arm64
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Test with the C API's test controllers
+        shell: bash
+        run: |
+          cmake -S build/CMake -B build/CMake/out/ci -DCMAKE_BUILD_TYPE=Release -DFREESTICK_BUILD_TESTS=ON
+          cmake --build build/CMake/out/ci --config Release --target FreeStickCTestHooks --parallel 4
+          FREESTICK_C_LIBRARY="$(find "$(pwd -W 2>/dev/null || pwd)/build/CMake/out/ci/bindings-c" -name '*freestick_c_test_hooks.*' \
+            \( -name '*.so' -o -name '*.dylib' -o -name '*.dll' \) | head -1)"
+          export FREESTICK_C_LIBRARY
+          dotnet test bindings/dotnet/tests/FreeStick.Tests -c Release
+      - name: Build the package's native libraries
+        shell: bash
+        run: |
+          for name in ${{ matrix.platforms }}; do
+            case "$name" in
+              win-*) python bindings/dotnet/tool/prepare_package.py --build --platform "$name" ;;
+              *) python bindings/dotnet/tool/prepare_package.py --build ;;
+            esac
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dotnet-native-${{ matrix.os }}
+          path: bindings/dotnet/runtimes/
+          if-no-files-found: error
+
+  dotnet-package:
+    name: .NET package (${{ matrix.os }})
+    needs: dotnet
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, windows-2022]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: dotnet-native-*
+          path: bindings/dotnet/runtimes
+          merge-multiple: true
+      - name: Pack and run the example against the package
+        shell: bash
+        run: |
+          python bindings/dotnet/tool/prepare_package.py --check
+          dotnet pack bindings/dotnet/src/FreeStick -c Release -o "$RUNNER_TEMP/feed"
+          version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' bindings/dotnet/src/FreeStick/FreeStick.csproj)
+          dotnet restore bindings/dotnet/examples/Monitor -p:FreeStickPackage="$version" \
+            --source "$RUNNER_TEMP/feed" --source https://api.nuget.org/v3/index.json
+          # Starts and stops FreeStick with the real backends; no controller is needed.
+          dotnet run --project bindings/dotnet/examples/Monitor --no-restore -p:FreeStickPackage="$version" -- --check
+      - uses: actions/upload-artifact@v4
+        if: matrix.os == 'ubuntu-24.04'
+        with:
+          name: dotnet-package
+          path: ${{ runner.temp }}/feed/
+          if-no-files-found: error
+
+  python:
+    name: Python (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.python == 'true'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-2022]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Test with the C API's test controllers
+        shell: bash
+        run: |
+          cmake -S build/CMake -B build/CMake/out/ci -DCMAKE_BUILD_TYPE=Release -DFREESTICK_BUILD_TESTS=ON
+          cmake --build build/CMake/out/ci --config Release --target FreeStickCTestHooks --parallel 4
+          FREESTICK_C_TEST_LIBRARY="$(find "$(pwd -W 2>/dev/null || pwd)/build/CMake/out/ci/bindings-c" -name '*freestick_c_test_hooks.*' \
+            \( -name '*.so' -o -name '*.dylib' -o -name '*.dll' \) | head -1)"
+          export FREESTICK_C_TEST_LIBRARY
+          cd bindings/python
+          PYTHONPATH=src python -X dev -m unittest discover -s tests -v
+
+  python-wheels:
+    name: Python wheels (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.python == 'true'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            archs: native
+          - os: ubuntu-24.04-arm
+            archs: native
+          - os: macos-15
+            archs: universal2
+          - os: windows-2022
+            archs: AMD64 x86
+          - os: windows-11-arm
+            archs: ARM64
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build and test the wheels
+        shell: bash
+        env:
+          CIBW_ARCHS: ${{ matrix.archs }}
+        run: |
+          python bindings/python/tool/prepare_package.py
+          python -m pip install "cibuildwheel>=3,<4" build twine
+          # Each wheel's tests start the real backends; no controller is needed.
+          python -m cibuildwheel bindings/python --output-dir dist
+          if [ "${{ matrix.os }}" = ubuntu-24.04 ]; then
+            python -m build --sdist bindings/python --outdir dist
+          fi
+          python -m twine check --strict dist/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: python-${{ matrix.os }}
+          path: dist/
+          if-no-files-found: error
+
+  godot:
+    name: Godot (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.godot == 'true'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            godot: linux.x86_64.zip
+            minimum: true
+          - os: ubuntu-24.04-arm
+            godot: linux.arm64.zip
+          - os: macos-15
+            godot: macos.universal.zip
+          - os: windows-2022
+            godot: win64.exe.zip
+          - os: windows-11-arm
+            godot: windows_arm64.exe.zip
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build the addon's libraries and the test library
+        shell: bash
+        run: |
+          python bindings/godot/tool/package.py --build
+          cmake -S bindings/godot -B build/CMake/out/godot-tests -DCMAKE_BUILD_TYPE=Release \
+            -DGODOTCPP_TARGET=template_debug -DFREESTICK_GODOT_TESTS=ON
+          cmake --build build/CMake/out/godot-tests --config Release --parallel 4
+      - name: Test in Godot
+        shell: bash
+        env:
+          GODOT_FILE: ${{ matrix.godot }}
+          MINIMUM: ${{ matrix.minimum }}
+        run: |
+          versions="$GODOT_VERSION"
+          if [ "$MINIMUM" = true ]; then versions="$GODOT_MINIMUM_VERSION $versions"; fi
+          for version in $versions; do
+            folder="$RUNNER_TEMP/godot-$version"
+            curl -fsSL --retry 3 -o "$RUNNER_TEMP/godot.zip" \
+              "https://github.com/godotengine/godot-builds/releases/download/$version-stable/Godot_v$version-stable_$GODOT_FILE"
+            unzip -q -o "$RUNNER_TEMP/godot.zip" -d "$folder"
+            godot=$(find "$folder" -type f \( -name '*_console.exe' -o -path '*/MacOS/Godot' -o -name 'Godot_v*_linux.*' \) | head -1)
+            echo "Godot $version: $godot"
+            rm -rf bindings/godot/tests/.godot bindings/godot/project/.godot
+            "$godot" --headless --path bindings/godot/tests --import
+            "$godot" --headless --path bindings/godot/tests --script test_freestick.gd
+            # The addon with the real backends; no controller is needed.
+            "$godot" --headless --path bindings/godot/project --import
+            "$godot" --headless --path bindings/godot/project --script check.gd
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: godot-${{ matrix.os }}
+          path: bindings/godot/project/addons/freestick/
+          if-no-files-found: error
+
+  godot-package:
+    name: Godot addon
+    needs: godot
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: godot-*
+          path: bindings/godot/project/addons/freestick
+          merge-multiple: true
+      - name: Check and pack the addon
+        run: python3 bindings/godot/tool/package.py --check --zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: godot-addon
+          path: bindings/godot/dist/
+          if-no-files-found: error
+
   result:
     name: Bindings result
-    needs: [changes, c-api, flutter, flutter-android, flutter-apple, flutter-windows]
+    needs: [changes, c-api, flutter, flutter-android, flutter-apple, flutter-windows, dotnet, dotnet-package, python,
+            python-wheels, godot, godot-package]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -224,7 +503,9 @@ jobs:
           RESULTS: >-
             ${{ needs.changes.result }} ${{ needs.c-api.result }} ${{ needs.flutter.result }}
             ${{ needs.flutter-android.result }} ${{ needs.flutter-apple.result }}
-            ${{ needs.flutter-windows.result }}
+            ${{ needs.flutter-windows.result }} ${{ needs.dotnet.result }} ${{ needs.dotnet-package.result }}
+            ${{ needs.python.result }} ${{ needs.python-wheels.result }} ${{ needs.godot.result }}
+            ${{ needs.godot-package.result }}
         run: |
           echo "results: $RESULTS"
           for result in $RESULTS; do

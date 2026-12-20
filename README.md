@@ -190,9 +190,9 @@ Every device manager implements `IFSDeviceManager` (`Interfaces/IFSDeviceManager
 
 A manager belongs to the thread that calls `init()` and `update()`; every call and callback happens on that thread, and FreeStick takes no locks. [examples/extension](examples/extension) is a small extension that prints each controller's capabilities and counts its input.
 
-## C API and Flutter
+## C API and language bindings
 
-[bindings/c](bindings/c) is a C interface to FreeStick for C programs and for languages that call C (FFI, P/Invoke, WebAssembly); FreeStick's CMake build and release packages include it. [bindings/flutter](bindings/flutter) is FreeStick for Flutter, the `freestick` package, built on the C API. [bindings/README.md](bindings/README.md) lists the bindings, their versions and which FreeStick version each works with.
+[bindings/c](bindings/c) is a C interface to FreeStick for C programs and for languages that call C (FFI, P/Invoke, WebAssembly); FreeStick's CMake build and release packages include it. Built on it: FreeStick for Flutter ([bindings/flutter](bindings/flutter), the `freestick` package), for .NET ([bindings/dotnet](bindings/dotnet)), for Python ([bindings/python](bindings/python)) and for Godot ([bindings/godot](bindings/godot), a GDExtension addon), all previews. [bindings/README.md](bindings/README.md) lists the bindings, their versions and which FreeStick version each works with.
 
 ## Web backend
 
