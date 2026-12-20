@@ -235,21 +235,21 @@ FS_TEST(fallback_community_entry_for_another_controller)
 
 FS_TEST(fallback_community_merging)
 {
-    const std::string linux = PAD_GUID "00010000,Pad,a:b0,b:b1,x:b2,y:b3,leftx:a0,lefty:a1,rightx:a2,righty:a3,platform:Linux,\n";
-    const std::string windows = PAD_GUID "00000000,Pad,a:b0,b:b1,x:b3,y:b2,back:b6,leftx:a0,lefty:a1,rightx:a4,righty:a3,"
+    const std::string linuxLine = PAD_GUID "00010000,Pad,a:b0,b:b1,x:b2,y:b3,leftx:a0,lefty:a1,rightx:a2,righty:a3,platform:Linux,\n";
+    const std::string windowsLine = PAD_GUID "00000000,Pad,a:b0,b:b1,x:b3,y:b2,back:b6,leftx:a0,lefty:a1,rightx:a4,righty:a3,"
         "lefttrigger:a2,righttrigger:a5,platform:Windows,\n";
     // macOS alone, when it is listed.
-    std::vector<FSCommunityMapping> merged = parse(linux + windows + MacLine);
+    std::vector<FSCommunityMapping> merged = parse(linuxLine + windowsLine + MacLine);
     FS_CHECK(merged.size() == 1 && merged[0].partial == 0);
     FS_CHECK(merged[0].controls[FSCommunityA] == 2 && merged[0].controls[FSCommunityX] == 1);
     // Otherwise Linux and Windows, without what they disagree about.
-    merged = parse(linux + windows);
+    merged = parse(linuxLine + windowsLine);
     FS_CHECK(merged.size() == 1 && merged[0].partial == 0);
     FS_CHECK(merged[0].controls[FSCommunityA] == 1 && merged[0].controls[FSCommunityBack] == 7);
     FS_CHECK(merged[0].controls[FSCommunityX] == 0 && merged[0].controls[FSCommunityY] == 0);
     FS_CHECK(merged[0].controls[FSCommunityRightX] == 0x82 && merged[0].controls[FSCommunityLeftTrigger] == 0);
     // Windows alone: no right stick or analog triggers.
-    merged = parse(windows);
+    merged = parse(windowsLine);
     FS_CHECK(merged.size() == 1 && merged[0].partial == 1);
     FS_CHECK(merged[0].controls[FSCommunityLeftX] == 0x80 && merged[0].controls[FSCommunityRightX] == 0);
     FS_CHECK(merged[0].controls[FSCommunityLeftTrigger] == 0 && merged[0].controls[FSCommunityRightTrigger] == 0);
