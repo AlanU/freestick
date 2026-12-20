@@ -49,6 +49,8 @@ target_sources(FreeStick PRIVATE
     "${FREESTICK_ROOT}/src/USB/common/FSCommunityMappings.cpp"
     "${FREESTICK_ROOT}/src/USB/common/FSElementLabel.cpp"
     "${FREESTICK_ROOT}/src/USB/common/FSExtensionRegistry.cpp"
+    "${FREESTICK_ROOT}/src/USB/common/FSHIDDescriptorParser.cpp"
+    "${FREESTICK_ROOT}/src/USB/common/FSHIDReportDecoder.cpp"
     "${FREESTICK_ROOT}/src/USB/common/FSMultJoystickDeviceManger.cpp"
     "${FREESTICK_ROOT}/src/USB/common/FSSpinlock.cpp"
     "${FREESTICK_ROOT}/src/USB/common/FSUSBDevice.cpp"
