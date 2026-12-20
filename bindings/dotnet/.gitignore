@@ -1,0 +1,7 @@
+# The native libraries, assembled by tool/prepare_package.py.
+/runtimes/
+
+bin/
+obj/
+*.nupkg
+*.snupkg

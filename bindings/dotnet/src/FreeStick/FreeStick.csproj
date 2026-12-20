@@ -1,0 +1,50 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- The oldest runtime the package works with; it runs on every later one. -->
+    <TargetFramework>net8.0</TargetFramework>
+    <CheckEolTargetFramework>false</CheckEolTargetFramework>
+    <LangVersion>12</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <PackageId>FreeStick</PackageId>
+    <Version>0.1.0</Version>
+    <Authors>Alan Uthoff</Authors>
+    <Description>Game controllers and joysticks for .NET: named inputs, raw values, capabilities and rumble, through the FreeStick C++ library.</Description>
+    <PackageTags>gamepad;joystick;controller;xinput;directinput;hid;input;game</PackageTags>
+    <PackageLicenseExpression>Zlib</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/AlanU/freestick</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/AlanU/freestick</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageReleaseNotes>https://github.com/AlanU/freestick/blob/master/bindings/dotnet/CHANGELOG.md</PackageReleaseNotes>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="FreeStick.Tests" />
+    <None Include="../../README.md" Pack="true" PackagePath="/" />
+    <None Include="../../../../LICENSE" Pack="true" PackagePath="/" />
+    <!-- The native libraries, assembled by tool/prepare_package.py. -->
+    <None Include="../../runtimes/**" Pack="true" PackagePath="runtimes/" />
+  </ItemGroup>
+
+  <Target Name="CheckNativeLibraries" BeforeTargets="GenerateNuspec">
+    <ItemGroup>
+      <_FreeStickNative Include="../../runtimes/*/native/*" />
+    </ItemGroup>
+    <Error Condition="'@(_FreeStickNative)' == ''"
+           Text="No native libraries: run tool/prepare_package.py before dotnet pack." />
+  </Target>
+
+</Project>

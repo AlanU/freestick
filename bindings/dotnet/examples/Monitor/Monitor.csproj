@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <!-- A program outside this repository uses the package instead:
+       <PackageReference Include="FreeStick" Version="0.1.0" /> -->
+  <ItemGroup Condition="'$(FreeStickPackage)' == ''">
+    <ProjectReference Include="../../src/FreeStick/FreeStick.csproj" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(FreeStickPackage)' != ''">
+    <PackageReference Include="FreeStick" Version="$(FreeStickPackage)" />
+  </ItemGroup>
+
+</Project>
