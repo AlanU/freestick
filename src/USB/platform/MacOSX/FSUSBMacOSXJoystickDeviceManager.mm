@@ -413,6 +413,15 @@ void FSUSBMacOSXJoystickDeviceManager::gamepadWasAdded(void* inContext, IOReturn
         diagVidPidMatch = mfiSupportController;
     }
 
+    // Altered: GameController's side finds its devices by unique ID, so a device
+    // without one (e.g. a Twin USB Joystick adapter, no serial number) would be
+    // dropped by both sides. Native HID keeps it.
+    if(mfiSupportController && deviceUniqueID.empty())
+    {
+        freestickDiag("HID ownership: no unique ID to match a GameController with; keeping native HID");
+        mfiSupportController = NO;
+    }
+
     freestickDiag("HID ownership: path=[%s] supportsHIDDevice=%d identifierMatch=%d vidPidMatch=%d => owner=%s",
                   diagPath, (int)diagApiResult, (int)diagIdentifierMatch, (int)diagVidPidMatch,
                   mfiSupportController ? "GameController (HID skipped)" : "native HID");
