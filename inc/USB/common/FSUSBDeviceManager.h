@@ -31,6 +31,7 @@ and must not be misrepresented as being the original software.
 #include "../../Interfaces/IFSDevice.h"
 #include "../../Interfaces/IFSDeviceManager.h"
 #include "../../Interfaces/IFSMappingProvider.h"
+#include "FSCommunityMappings.h"
 #include "FSExtensionRegistry.h"
 #include "common/FSTypes.h"
 #include <string>
@@ -106,8 +107,13 @@ const uint32_t MIFIVenderID = 273;
     private:
         std::unordered_map<deviceID,FSMappingSource> _mappingSources; // vendor and product IDs without an entry use FSMappingBuiltIn when the tables have them
         std::vector<IFSMappingProvider *> _mappingProviders;
+        FSCommunityMappings _communityMappings;
+        unsigned int _fallbackMappings = FSFallbackAll;
         FSExtensionRegistry _extensions;
-        bool askMappingProviders(FSUSBJoystick & joystick);
+        void resolveMapping(FSUSBJoystick & joystick);
+        void resolveFallbackMappingsAgain();
+        bool askMappingProviders(const FSMappingRequest & request);
+        void useMapping(const FSMappingRequest & request, const std::vector<FSMappingEntry> & entries, FSMappingSource source);
         void collectElementInputs(const FSUSBJoystick & joystick, const FSUSBJoyStickInputElement & element, std::vector<FSDeviceInput> & inputs);
     protected:
         void willAddDevice(FSBaseDevice * device) override;
@@ -164,6 +170,8 @@ const uint32_t MIFIVenderID = 273;
         FSMappingSource getMappingSource(vendorIDType vendorUSBID, productIDType productUSBID) override;
         void addMappingProvider(IFSMappingProvider & provider) override;
         void removeMappingProvider(IFSMappingProvider & provider) override;
+        void setFallbackMappings(unsigned int fallbacks) override;
+        size_t loadCommunityMappings(const char * text, size_t length) override;
         void stopVibratingController(idNumber deviceID) override;
         bool vibrateControllerMotors(idNumber deviceID, float weakMotor, float strongMotor, unsigned int durationMilliseconds) override;
         bool addExtension(IFSExtension & extension) override {return _extensions.add(extension, *this);}

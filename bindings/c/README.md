@@ -20,6 +20,12 @@ everything below is described there in more detail.
   kept up to date even when events are lost.
 - Mappings by vendor and product ID: add, remove, and ask where a mapping
   comes from.
+- Mappings for controllers FreeStick does not know, from a community list or
+  the controller's own description
+  ([how it works](../../README.md#controllers-without-a-built-in-mapping)):
+  `freestick_load_community_mappings` loads a newer list, and
+  `freestick_options.disabled_fallbacks` turns either off.
+- Names for unmapped controls, such as "Button 3" (`freestick_element_label`).
 - Rumble: the default effect, weak and strong motors with a duration, stop.
 
 ## Building

@@ -159,6 +159,7 @@ FS_TEST(mapping_unknown_inputs_without_mapping)
 {
     TestManager manager;
     manager.init();
+    manager.setFallbackMappings(FSFallbackNone);
     EventRecorder events;
     manager.ListenForAllJoysticksForEventTypes(AllEventTypes, events);
     const idNumber id = manager.connect(UnknownVendor, UnknownProduct, {{ButtonElement1, 0, 1}, {HatElement, 0, 7}});

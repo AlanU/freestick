@@ -5,6 +5,7 @@
 // FFI in the browser; structs are read from the module's memory.
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
 import 'dart:typed_data';
@@ -16,11 +17,13 @@ import '../core/models.dart';
 import '../core/types.dart';
 
 const int _bindingsApiVersion = 0x010000;
+const int _optionsSize = 20;
 const int _eventSize = 88;
 const int _deviceInfoSize = 88;
 const int _elementInfoSize = 80;
 const int _inputStateSize = 32;
 const int _scratchSize = 1024;
+const int _labelCapacity = 64;
 
 extension type _Module(JSObject _) implements JSObject {
   JSNumber call(String name, [List<JSAny?> arguments = const []]) =>
@@ -76,9 +79,10 @@ Future<int> closeLeftoverContexts() async {
   }
 }
 
-Future<FreeStickBackend> createFreeStickBackend({required int eventCapacity, required bool rawInput}) async {
+Future<FreeStickBackend> createFreeStickBackend(
+    {required int eventCapacity, required bool rawInput, required int disabledFallbacks}) async {
   final module = await _loadModule();
-  final backend = WebBackend._create(module, eventCapacity, rawInput);
+  final backend = WebBackend._create(module, eventCapacity, rawInput, disabledFallbacks);
   // Start WebHID: it opens the controllers this page was granted before, which
   // then arrive as connect events. Not awaited: the browser may take its time
   // (or, headless, never answer), and the Gamepad API works without it.
@@ -103,20 +107,21 @@ int _int64(ByteData data, int offset) =>
 class WebBackend implements FreeStickBackend {
   WebBackend._(this._m, this._context, this._scratch);
 
-  factory WebBackend._create(_Module m, int eventCapacity, bool rawInput) {
+  factory WebBackend._create(_Module m, int eventCapacity, bool rawInput, int disabledFallbacks) {
     final version = m.call('freestick_api_version').toDartInt;
     if (version >> 16 != _bindingsApiVersion >> 16) {
       throw FreeStickException(FreeStickException.versionMismatch, 'The FreeStick module has another C API version');
     }
     final scratch = m.call('malloc', [_scratchSize.toJS]).toDartInt;
-    final options = m.call('malloc', [16.toJS]).toDartInt;
+    final options = m.call('malloc', [_optionsSize.toJS]).toDartInt;
     final out = m.call('malloc', [4.toJS]).toDartInt;
     try {
-      final data = _view(m, options, 16);
-      data.setUint32(0, 16, Endian.little);
+      final data = _view(m, options, _optionsSize);
+      data.setUint32(0, _optionsSize, Endian.little);
       data.setUint32(4, _bindingsApiVersion, Endian.little);
       data.setUint32(8, eventCapacity, Endian.little);
       data.setUint32(12, rawInput ? 1 : 0, Endian.little);
+      data.setUint32(16, disabledFallbacks, Endian.little);
       final status = m.call('freestick_create', [options.toJS, out.toJS]).toDartInt;
       if (status != 0) {
         m.callVoid('free', [scratch.toJS]);
@@ -330,11 +335,18 @@ class WebBackend implements FreeStickBackend {
     }
   }
 
+  // A usage's label, in the buffer at [pointer] (its length at the start).
+  String _label(int usagePage, int usage, int pointer) {
+    final status = _call('freestick_element_label', [usagePage, usage, pointer + 4, _labelCapacity - 4, pointer]);
+    final length = _view(_m, pointer, 4).getUint32(0, Endian.little);
+    return status == 0 && length > 0 ? _m.utf8(pointer + 4) : '';
+  }
+
   @override
   List<ElementInfo> elements(int id) {
     var capacity = 32;
     while (true) {
-      final result = _withBuffer(capacity * _elementInfoSize, (pointer) {
+      final result = _withBuffer(capacity * _elementInfoSize + _labelCapacity, (pointer) {
         final status = _call('freestick_get_elements', [_context, id, pointer, capacity, _elementInfoSize, _scratch]);
         if (status == FreeStickException.notFound) return const <ElementInfo>[];
         if (status == FreeStickException.bufferTooSmall) return null;
@@ -359,6 +371,7 @@ class WebBackend implements FreeStickBackend {
                 mappingSource: MappingSource.fromCode(u32(36)),
                 hasReportedValue: u32(40) != 0,
                 inputs: inputsFromCodes([for (var i = 0; i < inputCount; ++i) data.getInt32(o + 48 + i * 4, Endian.little)]),
+                label: u32(32) == 0 ? '' : _label(u32(24), u32(28), pointer + capacity * _elementInfoSize),
               );
             }(),
         ];
@@ -386,6 +399,17 @@ class WebBackend implements FreeStickBackend {
   MappingSource mappingSource(int vendorId, int productId) {
     _check(_call('freestick_get_mapping_source', [_context, vendorId, productId, _scratch]));
     return MappingSource.fromCode(_count);
+  }
+
+  @override
+  int loadCommunityMappings(String text) {
+    final bytes = utf8.encode(text);
+    return _withBuffer(bytes.length + 1, (pointer) {
+      // The module's memory may have moved when the buffer was made.
+      _m.heap.toDart.setAll(pointer, bytes);
+      _check(_call('freestick_load_community_mappings', [_context, pointer, bytes.length, _scratch]));
+      return _count;
+    });
   }
 
   @override

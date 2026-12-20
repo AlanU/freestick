@@ -5,5 +5,6 @@ import 'models.dart';
 
 Future<int> closeLeftoverContexts() async => 0;
 
-Future<FreeStickBackend> createFreeStickBackend({required int eventCapacity, required bool rawInput}) =>
+Future<FreeStickBackend> createFreeStickBackend(
+        {required int eventCapacity, required bool rawInput, required int disabledFallbacks}) =>
     Future.error(const FreeStickException(FreeStickException.unavailable, 'FreeStick is not available on this platform'));

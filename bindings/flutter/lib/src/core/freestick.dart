@@ -34,6 +34,12 @@ class FreeStick {
   /// more arrive, the rest are counted and reported by [EventsLost].
   /// [rawInput] queues [RawInput] events from the start.
   ///
+  /// Controllers that neither FreeStick nor the platform knows get a mapping
+  /// from the community list ([communityMappings], see
+  /// [loadCommunityMappings]) or else from their own description, for the
+  /// controls it makes clear ([automaticMappings]); set either to false to
+  /// leave them unmapped. [ControllerInfo.mappingSource] says which was used.
+  ///
   /// On the web the FreeStick module is loaded first. Throws
   /// [FreeStickException] when FreeStick cannot start.
   ///
@@ -41,7 +47,11 @@ class FreeStick {
   /// starts or hot restarts first closes the FreeStick instances that an
   /// earlier run left open on this thread, as a hot restart never calls
   /// [close].
-  static Future<FreeStick> open({int eventCapacity = 1024, bool rawInput = false}) async {
+  static Future<FreeStick> open(
+      {int eventCapacity = 1024,
+      bool rawInput = false,
+      bool communityMappings = true,
+      bool automaticMappings = true}) async {
     if (eventCapacity < 1) throw ArgumentError.value(eventCapacity, 'eventCapacity');
     var debug = false;
     assert(debug = true);
@@ -53,7 +63,11 @@ class FreeStick {
       }
     }
     _openedBefore = true;
-    final backend = await createFreeStickBackend(eventCapacity: eventCapacity, rawInput: rawInput);
+    final backend = await createFreeStickBackend(
+        eventCapacity: eventCapacity,
+        rawInput: rawInput,
+        // freestick_fallback flags
+        disabledFallbacks: (communityMappings ? 0 : 1) | (automaticMappings ? 0 : 2));
     final freestick = FreeStick._(backend);
     final host = FreeStickHost.current;
     if (host != null) {
@@ -135,6 +149,18 @@ class FreeStick {
   /// Where the mapping of a vendor and product ID comes from.
   MappingSource mappingSource({required int vendorId, required int productId}) =>
       _live.mappingSource(vendorId, productId);
+
+  /// Uses another copy of the community list of controllers, such as a newer
+  /// one the application downloaded, in place of the one bundled with
+  /// FreeStick. [text] is the contents of `gamecontrollerdb.txt` from
+  /// https://github.com/mdqinc/SDL_GameControllerDB. FreeStick does not
+  /// download anything itself, and does not keep the list for the next run.
+  /// Connected controllers follow straight away.
+  ///
+  /// Returns how many controllers the list has. Throws
+  /// [FreeStickException] with [FreeStickException.invalidArgument], keeping
+  /// the current list, when there is nothing in it FreeStick can use.
+  int loadCommunityMappings(String text) => _live.loadCommunityMappings(text);
 
   /// Plays the controller's default rumble.
   void rumble(int id) => _live.rumble(id);

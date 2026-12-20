@@ -64,7 +64,11 @@ namespace freestick
     ///      (Apple GameController, XInput, Android, the browser's standard
     ///      gamepad layout);
     ///   3. registered mapping providers, in registration order;
-    ///   4. no mapping: elements are reported as unknown inputs.
+    ///   4. the community list of controllers (FSMappingCommunity);
+    ///   5. a mapping made from the controller's own description, for the
+    ///      controls it makes clear (FSMappingAutomatic);
+    ///   6. no mapping: elements are reported as unknown inputs.
+    /// IFSDeviceManager::setFallbackMappings turns steps 4 and 5 off.
     /// A provider is asked once, when a controller connects whose vendor and
     /// product ID have no mapping yet, and only on backends that use
     /// FreeStick's mapping tables. Its entries are applied as if added with

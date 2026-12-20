@@ -37,7 +37,7 @@ using namespace fstest;
 
 // The structs' layouts are part of the ABI: bindings (Dart FFI, the browser
 // module's readers) rely on these sizes, with only 4- and 8-byte fields.
-static_assert(sizeof(freestick_options) == 16, "freestick_options layout");
+static_assert(sizeof(freestick_options) == 20, "freestick_options layout");
 static_assert(sizeof(freestick_event) == 88, "freestick_event layout");
 static_assert(sizeof(freestick_device_info) == 88, "freestick_device_info layout");
 static_assert(sizeof(freestick_input_state) == 32, "freestick_input_state layout");
@@ -501,7 +501,8 @@ FS_TEST(c_device_queries)
     FS_CHECK(elements[0].input_count == 1 && elements[0].inputs[0] == FREESTICK_INPUT_LEFT_X);
     FS_CHECK(elements[0].mapping_source == FREESTICK_MAPPING_BUILT_IN && elements[0].has_reported_value == 0);
     FS_CHECK(freestick_get_elements(fixture.context, second, elements, 4, sizeof(freestick_element_info), &count) == FREESTICK_OK);
-    FS_CHECK(count == 1 && elements[0].kind == FREESTICK_ELEMENT_HAT && elements[0].input_count == 0);
+    FS_CHECK(count == 1 && elements[0].kind == FREESTICK_ELEMENT_HAT && elements[0].input_count == 4);
+    FS_CHECK(elements[0].mapping_source == FREESTICK_MAPPING_AUTOMATIC);
 }
 
 FS_TEST(c_mappings)
@@ -532,6 +533,72 @@ FS_TEST(c_mappings)
     FS_CHECK(freestick_remove_mappings(fixture.context, UnknownVendor, UnknownProduct) == FREESTICK_OK);
     FS_CHECK(freestick_get_mapping_source(fixture.context, UnknownVendor, UnknownProduct, &source) == FREESTICK_OK);
     FS_CHECK(source == FREESTICK_MAPPING_NONE);
+}
+
+FS_TEST(c_community_mappings)
+{
+    const char * const list = "03000000f5f500000101000000010000,Pad,a:b0,leftx:a0,lefty:a1,platform:Mac OS X,\n";
+    const uint32_t length = static_cast<uint32_t>(std::strlen(list));
+    const std::vector<ElementSpec> pad = {{ButtonElement1, 0, 1}, {HatElement, 0, 7}, {XAxisElement, 0, 255}, {0x00010031, 0, 255}};
+    Fixture fixture;
+    const idNumber id = fixture.manager.connect(UnknownVendor, UnknownProduct, pad);
+    uint32_t source = 99, count = 99;
+    // Not in the bundled list: what is clear from the controller itself.
+    FS_CHECK(freestick_get_mapping_source(fixture.context, UnknownVendor, UnknownProduct, &source) == FREESTICK_OK);
+    FS_CHECK(source == FREESTICK_MAPPING_AUTOMATIC);
+    FS_CHECK(freestick_load_community_mappings(fixture.context, "nothing", 7, &count) == FREESTICK_ERROR_INVALID_ARGUMENT);
+    FS_CHECK(count == 0 && std::strlen(freestick_last_error(fixture.context)) > 0);
+    FS_CHECK(freestick_load_community_mappings(fixture.context, NULL, 0, &count) == FREESTICK_ERROR_INVALID_ARGUMENT);
+    FS_CHECK(freestick_load_community_mappings(fixture.context, list, length, NULL) == FREESTICK_ERROR_INVALID_ARGUMENT);
+    FS_CHECK(freestick_load_community_mappings(NULL, list, length, &count) == FREESTICK_ERROR_INVALID_ARGUMENT);
+    FS_CHECK(freestick_load_community_mappings(fixture.context, list, length, &count) == FREESTICK_OK && count == 1);
+    freestick_device_info info;
+    info.struct_size = sizeof(info);
+    FS_CHECK(freestick_get_device_info(fixture.context, id, &info) == FREESTICK_OK);
+    FS_CHECK(info.mapping_source == FREESTICK_MAPPING_COMMUNITY);
+    fixture.read();
+    fixture.manager.send(id, ButtonElement1, 1);
+    FS_CHECK(fixture.read()[0].input == FREESTICK_INPUT_A);
+}
+
+FS_TEST(c_fallbacks_turned_off)
+{
+    TestManager manager;
+    manager.init();
+    manager.connect(UnknownVendor, UnknownProduct, {{HatElement, 0, 7}});
+    freestick_options options;
+    std::memset(&options, 0, sizeof(options));
+    options.struct_size = sizeof(options);
+    options.api_version = FREESTICK_C_VERSION;
+    options.disabled_fallbacks = FREESTICK_FALLBACK_COMMUNITY | FREESTICK_FALLBACK_AUTOMATIC;
+    freestick_context * context = NULL;
+    uint32_t source = 99;
+    FS_CHECK(freestick_c::createWithManager(&options, &manager, &context) == FREESTICK_OK);
+    FS_CHECK(freestick_get_mapping_source(context, UnknownVendor, UnknownProduct, &source) == FREESTICK_OK);
+    FS_CHECK(source == FREESTICK_MAPPING_NONE);
+    freestick_destroy(context);
+    // A caller with the shorter options from before the field: the default.
+    options.struct_size = sizeof(uint32_t) * 4;
+    FS_CHECK(freestick_c::createWithManager(&options, &manager, &context) == FREESTICK_OK);
+    FS_CHECK(freestick_get_mapping_source(context, UnknownVendor, UnknownProduct, &source) == FREESTICK_OK);
+    FS_CHECK(source == FREESTICK_MAPPING_AUTOMATIC);
+    freestick_destroy(context);
+}
+
+FS_TEST(c_element_labels)
+{
+    char text[16];
+    uint32_t length = 99;
+    FS_CHECK(freestick_element_label(0x09, 3, text, sizeof(text), &length) == FREESTICK_OK);
+    FS_CHECK(length == 8 && std::strcmp(text, "Button 3") == 0);
+    FS_CHECK(freestick_element_label(0x01, 0x39, text, sizeof(text), &length) == FREESTICK_OK);
+    FS_CHECK(std::strcmp(text, "Hat switch") == 0);
+    FS_CHECK(freestick_element_label(0xff00, 1, text, sizeof(text), &length) == FREESTICK_OK && length == 0 && text[0] == 0);
+    FS_CHECK(freestick_element_label(0x10009, 3, text, sizeof(text), &length) == FREESTICK_OK && length == 0);
+    FS_CHECK(freestick_element_label(0x09, 3, text, 8, &length) == FREESTICK_ERROR_BUFFER_TOO_SMALL && length == 8);
+    FS_CHECK(freestick_element_label(0x09, 3, NULL, 0, &length) == FREESTICK_ERROR_BUFFER_TOO_SMALL);
+    FS_CHECK(freestick_element_label(0x09, 3, NULL, 8, &length) == FREESTICK_ERROR_INVALID_ARGUMENT);
+    FS_CHECK(freestick_element_label(0x09, 3, text, 8, NULL) == FREESTICK_ERROR_INVALID_ARGUMENT);
 }
 
 FS_TEST(c_rumble_on_a_controller_without_motors)

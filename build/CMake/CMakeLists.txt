@@ -18,6 +18,8 @@ endif()
 option(FREESTICK_BUILD_HARNESS "Build the desktop command-line harness" ${_harness_default})
 option(FREESTICK_BUILD_TESTS "Build the controller-free tests (run with ctest)" ${_harness_default})
 option(FREESTICK_BUILD_EXAMPLES "Build the desktop examples" ${_harness_default})
+option(FREESTICK_COMMUNITY_MAPPINGS "Bundle the community list of controller mappings (SDL_GameControllerDB)" ON)
+option(FREESTICK_BUILD_TOOLS "Build the maintainer tools (tools/)" OFF)
 option(FREESTICK_BUILD_C_API "Build the C API (bindings/c): FreeStick::C and FreeStick::CShared" ON)
 # The C API's own version (bindings/c/include/freestick_c.h), independent of FreeStick's.
 set(FREESTICK_C_VERSION_MAJOR 1)
@@ -42,6 +44,10 @@ target_sources(FreeStick PRIVATE
     "${FREESTICK_ROOT}/src/baseClasses/FSBaseEvent.cpp"
     "${FREESTICK_ROOT}/src/baseClasses/FSBaseJoystickInfo.cpp"
     "${FREESTICK_ROOT}/src/baseClasses/FSBaseManager.cpp"
+    "${FREESTICK_ROOT}/src/USB/common/FSAutomaticMapping.cpp"
+    "${FREESTICK_ROOT}/src/USB/common/FSCommunityMappingData.cpp"
+    "${FREESTICK_ROOT}/src/USB/common/FSCommunityMappings.cpp"
+    "${FREESTICK_ROOT}/src/USB/common/FSElementLabel.cpp"
     "${FREESTICK_ROOT}/src/USB/common/FSExtensionRegistry.cpp"
     "${FREESTICK_ROOT}/src/USB/common/FSMultJoystickDeviceManger.cpp"
     "${FREESTICK_ROOT}/src/USB/common/FSSpinlock.cpp"
@@ -58,6 +64,10 @@ target_sources(FreeStick PRIVATE
     "${FREESTICK_ROOT}/src/3rdParty/EELog/src/EENullStream.cpp"
     "${FREESTICK_ROOT}/src/3rdParty/EELog/src/EEStream.cpp"
 )
+
+if(NOT FREESTICK_COMMUNITY_MAPPINGS)
+    target_compile_definitions(FreeStick PRIVATE FREESTICK_NO_COMMUNITY_MAPPINGS)
+endif()
 
 if(APPLE)
     enable_language(OBJCXX)
@@ -146,6 +156,11 @@ if(FREESTICK_BUILD_C_API)
     add_subdirectory("${FREESTICK_ROOT}/bindings/c" bindings-c)
 endif()
 
+if(FREESTICK_BUILD_TOOLS)
+    add_executable(GenerateCommunityMappings "${FREESTICK_ROOT}/tools/community-mappings/generate.cpp")
+    target_link_libraries(GenerateCommunityMappings PRIVATE FreeStick::FreeStick)
+endif()
+
 if(FREESTICK_BUILD_EXAMPLES OR FREESTICK_BUILD_TESTS)
     add_library(FreeStickExampleExtension STATIC "${FREESTICK_ROOT}/examples/extension/FSInputSummaryExtension.cpp")
     target_include_directories(FreeStickExampleExtension PUBLIC "${FREESTICK_ROOT}/examples/extension")
@@ -170,6 +185,7 @@ if(FREESTICK_BUILD_TESTS)
         "${_tests_dir}/FSCapabilityTests.cpp"
         "${_tests_dir}/FSExampleExtensionTests.cpp"
         "${_tests_dir}/FSExtensionTests.cpp"
+        "${_tests_dir}/FSFallbackMappingTests.cpp"
         "${_tests_dir}/FSListenerTests.cpp"
         "${_tests_dir}/FSMappingProviderTests.cpp"
         "${_tests_dir}/FSMappingTests.cpp"
@@ -177,7 +193,7 @@ if(FREESTICK_BUILD_TESTS)
     )
     target_link_libraries(FreeStickTests PRIVATE FreeStickExampleExtension)
     # One CTest test per group of tests (the test name prefix).
-    foreach(_group capabilities example extension listener mapping provider raw)
+    foreach(_group capabilities example extension fallback listener mapping provider raw)
         add_test(NAME FreeStick.${_group} COMMAND FreeStickTests ${_group}_)
     endforeach()
 endif()

@@ -81,7 +81,15 @@ enum MappingSource {
   platform(3),
 
   /// A C++ mapping provider registered with FreeStick.
-  provider(4);
+  provider(4),
+
+  /// The community list of controllers (SDL_GameControllerDB). Not checked
+  /// by FreeStick.
+  community(5),
+
+  /// Made from the controller's own description: only the controls it makes
+  /// clear, such as a hat switch or a Start button. The others stay unmapped.
+  automatic(6);
 
   const MappingSource(this.code);
   final int code;

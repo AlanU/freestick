@@ -6,5 +6,10 @@
   yet tested.
 - Connection numbers on events and controller information, and the current
   state of every named input (`FreeStick.inputStates`).
+- Mappings for controllers FreeStick does not know: a community list
+  (SDL_GameControllerDB) and the controls that are clear from the controller's
+  own description (`MappingSource.community` and `MappingSource.automatic`),
+  `FreeStick.loadCommunityMappings` for a newer list, and
+  `ElementInfo.label` ("Button 3") for unmapped controls.
 - In debug builds, the first `FreeStick.open` after a hot restart closes the
   FreeStick instances the earlier run left open (C API `freestick_destroy_all`).

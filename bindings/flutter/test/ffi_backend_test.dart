@@ -171,6 +171,34 @@ void main() {
     expect(backend.mappingSource(unknownVendor, unknownProduct), MappingSource.none);
   }, skip: skip);
 
+  test('community mappings', () {
+    String line(String guid, String name) =>
+        '$guid,$name,a:b1,b:b0,leftx:a0,lefttrigger:a1,platform:Mac OS X,\n';
+    const guid = '03000000f5f500000101000000010000';
+    final id = plug(unknownVendor, unknownProduct);
+    expect(backend.mappingSource(unknownVendor, unknownProduct), MappingSource.none);
+    // A name outside ASCII: the length counts bytes.
+    expect(backend.loadCommunityMappings(line(guid, 'Manette éàü')), 1);
+    expect(backend.mappingSource(unknownVendor, unknownProduct), MappingSource.community);
+    final elements = {for (final element in backend.elements(id)) element.id: element};
+    expect(elements[button1]!.inputs, [ControllerInput.b]);
+    expect(elements[button1]!.mappingSource, MappingSource.community);
+    expect([for (final i in [button1, button12, zAxis, xAxis]) elements[i]!.label],
+        ['Button 1', 'Button 12', 'Z axis', 'X axis']);
+    expect(() => backend.loadCommunityMappings('not a list'),
+        throwsA(isA<FreeStickException>().having((e) => e.status, 'status', FreeStickException.invalidArgument)));
+    expect(backend.mappingSource(unknownVendor, unknownProduct), MappingSource.community);
+    // Off in a new context; the test manager is shared, so leave it as found.
+    backend.close();
+    backend = FfiBackend.create(hooks.functions,
+        eventCapacity: 64, rawInput: false, disabledFallbacks: 1, create: hooks.create);
+    expect(backend.mappingSource(unknownVendor, unknownProduct), MappingSource.none);
+    backend.close();
+    backend = hooks.open();
+    backend.loadCommunityMappings(line(guid.replaceFirst('f5f5', 'f4f4'), 'Another'));
+    expect(backend.mappingSource(unknownVendor, unknownProduct), MappingSource.none);
+  }, skip: skip);
+
   test('controller and element queries', () {
     final id = plug(logitech, f310);
     expect(backend.deviceIds(), [id]);

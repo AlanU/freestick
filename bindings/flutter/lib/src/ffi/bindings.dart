@@ -17,6 +17,8 @@ final class FreestickOptions extends Struct {
   external int eventCapacity;
   @Uint32()
   external int rawInput;
+  @Uint32()
+  external int disabledFallbacks;
 }
 
 final class FreestickEvent extends Struct {
@@ -203,6 +205,12 @@ class FreestickFunctions {
             int Function(Pointer<Void>, int, int)>('freestick_remove_mappings'),
         getMappingSource = library.lookupFunction<Int32 Function(Pointer<Void>, Uint32, Uint32, Pointer<Uint32>),
             int Function(Pointer<Void>, int, int, Pointer<Uint32>)>('freestick_get_mapping_source'),
+        loadCommunityMappings = library.lookupFunction<
+            Int32 Function(Pointer<Void>, Pointer<Utf8>, Uint32, Pointer<Uint32>),
+            int Function(Pointer<Void>, Pointer<Utf8>, int, Pointer<Uint32>)>('freestick_load_community_mappings'),
+        elementLabel = library.lookupFunction<
+            Int32 Function(Uint32, Uint32, Pointer<Utf8>, Uint32, Pointer<Uint32>),
+            int Function(int, int, Pointer<Utf8>, int, Pointer<Uint32>)>('freestick_element_label'),
         rumble = library.lookupFunction<Int32 Function(Pointer<Void>, Uint32), int Function(Pointer<Void>, int)>(
             'freestick_rumble'),
         vibrate = library.lookupFunction<Int32 Function(Pointer<Void>, Uint32, Float, Float, Uint32),
@@ -231,6 +239,8 @@ class FreestickFunctions {
   final int Function(Pointer<Void>, int, int, int, int, int, int, int) addRangeMapping;
   final int Function(Pointer<Void>, int, int) removeMappings;
   final int Function(Pointer<Void>, int, int, Pointer<Uint32>) getMappingSource;
+  final int Function(Pointer<Void>, Pointer<Utf8>, int, Pointer<Uint32>) loadCommunityMappings;
+  final int Function(int, int, Pointer<Utf8>, int, Pointer<Uint32>) elementLabel;
   final int Function(Pointer<Void>, int) rumble;
   final int Function(Pointer<Void>, int, double, double, int) vibrate;
   final int Function(Pointer<Void>, int) stopVibration;

@@ -147,7 +147,16 @@ enum freestick_mapping_source {
     FREESTICK_MAPPING_APPLICATION = 1, /* added with freestick_add_*_mapping */
     FREESTICK_MAPPING_BUILT_IN = 2,    /* FreeStick's built-in mapping */
     FREESTICK_MAPPING_PLATFORM = 3,    /* the platform's own (GameController, XInput, Android, browser standard layout) */
-    FREESTICK_MAPPING_PROVIDER = 4     /* a C++ mapping provider registered with FreeStick */
+    FREESTICK_MAPPING_PROVIDER = 4,    /* a C++ mapping provider registered with FreeStick */
+    FREESTICK_MAPPING_COMMUNITY = 5,   /* the community list (SDL_GameControllerDB); not checked by FreeStick */
+    FREESTICK_MAPPING_AUTOMATIC = 6    /* from the controller's own description: only the controls it makes clear */
+};
+
+/* Mappings used when nothing else has one for a controller. Both are on
+ * unless freestick_options.disabled_fallbacks turns them off. */
+enum freestick_fallback {
+    FREESTICK_FALLBACK_COMMUNITY = 1, /* FREESTICK_MAPPING_COMMUNITY */
+    FREESTICK_FALLBACK_AUTOMATIC = 2  /* FREESTICK_MAPPING_AUTOMATIC */
 };
 
 /* Named inputs. Stable values, independent of FreeStick's C++ enumeration. */
@@ -255,6 +264,7 @@ typedef struct freestick_options {
     uint32_t api_version;    /* FREESTICK_C_VERSION */
     uint32_t event_capacity; /* events queued between reads; 0 for the default (1024) */
     uint32_t raw_input;      /* 1: queue FREESTICK_EVENT_RAW_INPUT events from the start */
+    uint32_t disabled_fallbacks; /* freestick_fallback flags of mappings not to use; 0 for none */
 } freestick_options;
 
 typedef struct freestick_event {
@@ -392,6 +402,12 @@ FREESTICK_C_FUNCTION(freestick_status) freestick_get_device_inputs(freestick_con
 FREESTICK_C_FUNCTION(freestick_status) freestick_get_elements(freestick_context *context, uint32_t device_id,
                                                               freestick_element_info *elements, uint32_t capacity,
                                                               uint32_t element_size, uint32_t *out_count);
+/* The English name of a physical control from its HID usage page and usage
+ * (freestick_element_info), for elements without a mapping: "Button 3", "X
+ * axis", "Hat switch". Copied as freestick_get_device_name copies a name;
+ * length 0 for a usage without a common name. No context needed. */
+FREESTICK_C_FUNCTION(freestick_status) freestick_element_label(uint32_t usage_page, uint32_t usage, char *buffer,
+                                                               uint32_t capacity, uint32_t *out_length);
 
 /* The current state of each logical input of a controller, ascending by
  * input: the inputs freestick_get_device_inputs lists and any other mapped
@@ -422,6 +438,15 @@ FREESTICK_C_FUNCTION(freestick_status) freestick_remove_mappings(freestick_conte
                                                                  uint32_t product_id);
 FREESTICK_C_FUNCTION(freestick_status) freestick_get_mapping_source(freestick_context *context, uint32_t vendor_id,
                                                                     uint32_t product_id, uint32_t *out_source);
+/* Uses another copy of the community list, such as a newer one the
+ * application downloaded, in place of the one bundled with FreeStick: the
+ * UTF-8 text of SDL_GameControllerDB's gamecontrollerdb.txt, length bytes.
+ * The text is not kept. Connected controllers follow straight away.
+ * *out_count is the number of controllers in the list;
+ * FREESTICK_ERROR_INVALID_ARGUMENT, with the current list kept, when the
+ * text has no usable entry. */
+FREESTICK_C_FUNCTION(freestick_status) freestick_load_community_mappings(freestick_context *context, const char *text,
+                                                                         uint32_t length, uint32_t *out_count);
 
 /* Rumble. freestick_rumble plays the controller's default pattern;
  * freestick_vibrate sets the weak (high-frequency) and strong (low-frequency)

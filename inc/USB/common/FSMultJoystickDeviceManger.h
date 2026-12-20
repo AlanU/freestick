@@ -67,6 +67,8 @@ namespace freestick {
          FSMappingSource getMappingSource(vendorIDType vendorUSBID, productIDType productUSBID) override;
          void addMappingProvider(IFSMappingProvider & provider) override;
          void removeMappingProvider(IFSMappingProvider & provider) override;
+         void setFallbackMappings(unsigned int fallbacks) override;
+         size_t loadCommunityMappings(const char * text, size_t length) override;
          bool vibrateControllerMotors(idNumber deviceID, float weakMotor, float strongMotor, unsigned int durationMilliseconds) override;
          bool addExtension(IFSExtension & extension) override {return _extensions.add(extension, *this);}
          void removeExtension(IFSExtension & extension) override {_extensions.remove(extension, *this);}

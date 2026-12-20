@@ -27,6 +27,7 @@ and must not be misrepresented as being the original software.
 #include "freestick_c.h"
 #include "freestick_c_internal.h"
 #include "freestick.h"
+#include "common/FSElementLabel.h"
 #include <algorithm>
 #include <chrono>
 #include <cstring>
@@ -366,6 +367,8 @@ namespace
         case FSMappingBuiltIn: return FREESTICK_MAPPING_BUILT_IN;
         case FSMappingPlatform: return FREESTICK_MAPPING_PLATFORM;
         case FSMappingProvider: return FREESTICK_MAPPING_PROVIDER;
+        case FSMappingCommunity: return FREESTICK_MAPPING_COMMUNITY;
+        case FSMappingAutomatic: return FREESTICK_MAPPING_AUTOMATIC;
         default: return FREESTICK_MAPPING_NONE;
         }
     }
@@ -407,6 +410,16 @@ namespace
         return flags;
     }
 
+    // Copies a string with its NUL, when it fits.
+    freestick_status copyString(const std::string & text, char * buffer, uint32_t capacity, uint32_t * out_length)
+    {
+        *out_length = static_cast<uint32_t>(text.size());
+        if (text.size() >= capacity)
+            return capacity == 0 && text.empty() ? FREESTICK_OK : FREESTICK_ERROR_BUFFER_TOO_SMALL;
+        std::memcpy(buffer, text.c_str(), text.size() + 1);
+        return FREESTICK_OK;
+    }
+
     // Copies a C struct the caller sized: only the bytes both sides know.
     template <typename T> void copySized(const T & full, void * out, uint32_t size)
     {
@@ -422,6 +435,7 @@ freestick_status freestick_c::createWithManager(const freestick_options * option
     *out_context = NULL;
     uint32_t capacity = defaultEventCapacity;
     bool rawInput = false;
+    uint32_t disabledFallbacks = 0;
     if (options != NULL)
     {
         if (options->struct_size < sizeof(uint32_t) * 2)
@@ -432,6 +446,8 @@ freestick_status freestick_c::createWithManager(const freestick_options * option
             capacity = options->event_capacity;
         if (options->struct_size >= sizeof(uint32_t) * 4)
             rawInput = options->raw_input != 0;
+        if (options->struct_size >= sizeof(uint32_t) * 5)
+            disabledFallbacks = options->disabled_fallbacks;
     }
     if (capacity > maximumEventCapacity)
         return FREESTICK_ERROR_INVALID_ARGUMENT;
@@ -441,6 +457,9 @@ freestick_status freestick_c::createWithManager(const freestick_options * option
     if (context == NULL)
         return FREESTICK_ERROR_OUT_OF_MEMORY;
     context->manager->ListenForAllJoysticksForEventTypes(listenedEvents, *context);
+    static_assert(static_cast<int>(FREESTICK_FALLBACK_COMMUNITY) == static_cast<int>(FSFallbackCommunity) &&
+                  static_cast<int>(FREESTICK_FALLBACK_AUTOMATIC) == static_cast<int>(FSFallbackAutomatic), "the same flags");
+    context->manager->setFallbackMappings(FSFallbackAll & ~disabledFallbacks);
     if (manager == NULL)
         context->manager->init();
     if (rawInput)
@@ -659,11 +678,17 @@ freestick_status freestick_get_device_name(freestick_context * context, uint32_t
     const std::string & name = which == FREESTICK_NAME_VENDOR ? capabilities.vendorName
                              : which == FREESTICK_NAME_PRODUCT ? capabilities.productName
                              : capabilities.name;
-    *out_length = static_cast<uint32_t>(name.size());
-    if (name.size() >= capacity)
-        return capacity == 0 && name.empty() ? FREESTICK_OK : FREESTICK_ERROR_BUFFER_TOO_SMALL;
-    std::memcpy(buffer, name.c_str(), name.size() + 1);
-    return FREESTICK_OK;
+    return copyString(name, buffer, capacity, out_length);
+}
+
+freestick_status freestick_element_label(uint32_t usage_page, uint32_t usage, char * buffer, uint32_t capacity,
+                                         uint32_t * out_length)
+{
+    if (out_length == NULL || (buffer == NULL && capacity > 0))
+        return FREESTICK_ERROR_INVALID_ARGUMENT;
+    const bool isUsage = usage_page <= 0xffff && usage <= 0xffff;
+    return copyString(isUsage ? FSElementLabel(static_cast<uint16_t>(usage_page), static_cast<uint16_t>(usage))
+                              : std::string(), buffer, capacity, out_length);
 }
 
 freestick_status freestick_get_device_inputs(freestick_context * context, uint32_t device_id, int32_t * inputs,
@@ -828,6 +853,20 @@ freestick_status freestick_get_mapping_source(freestick_context * context, uint3
     if (out_source == NULL)
         return context->fail(FREESTICK_ERROR_INVALID_ARGUMENT, "out_source is null");
     *out_source = cMappingSource(context->manager->getMappingSource(vendor_id, product_id));
+    return FREESTICK_OK;
+}
+
+freestick_status freestick_load_community_mappings(freestick_context * context, const char * text, uint32_t length,
+                                                   uint32_t * out_count)
+{
+    freestick_status status = enter(context);
+    if (status != FREESTICK_OK)
+        return status;
+    if (text == NULL || out_count == NULL)
+        return context->fail(FREESTICK_ERROR_INVALID_ARGUMENT, "text or out_count is null");
+    *out_count = static_cast<uint32_t>(context->manager->loadCommunityMappings(text, length));
+    if (*out_count == 0)
+        return context->fail(FREESTICK_ERROR_INVALID_ARGUMENT, "the text has no controller mappings FreeStick can use");
     return FREESTICK_OK;
 }
 

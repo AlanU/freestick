@@ -32,6 +32,7 @@ FS_TEST(capabilities_of_an_unmapped_controller)
 {
     TestManager manager;
     manager.init();
+    manager.setFallbackMappings(FSFallbackNone);
     const idNumber id = manager.connect(UnknownVendor, UnknownProduct,
         {{ButtonElement1, 0, 1}, {XAxisElement, 0, 255}, {HatElement, 0, 7}, {VendorElement, 0, 1000}});
 

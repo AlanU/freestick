@@ -11,7 +11,7 @@ void main() {
   // The same sizes as the static assertions in bindings/c/tests: the web
   // backend reads the structs at these offsets too.
   test('struct sizes match the C API', () {
-    expect(sizeOf<FreestickOptions>(), 16);
+    expect(sizeOf<FreestickOptions>(), 20);
     expect(sizeOf<FreestickEvent>(), 88);
     expect(sizeOf<FreestickDeviceInfo>(), 88);
     expect(sizeOf<FreestickElementInfo>(), 80);

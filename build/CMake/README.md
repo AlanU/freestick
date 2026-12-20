@@ -78,6 +78,12 @@ the targets `FreeStick::C` (static), `FreeStick::CShared` (shared) and, with
 Emscripten, `FreeStickCWeb` (the browser module `freestick_c.js` and
 `freestick_c.wasm`). See [bindings/c/README.md](../../bindings/c/README.md).
 
+`FREESTICK_COMMUNITY_MAPPINGS=OFF` leaves out the bundled community list of
+controller mappings (about 28 KB; see
+[the README](../../README.md#controllers-without-a-built-in-mapping)).
+`FREESTICK_BUILD_TOOLS=ON` builds the tool that updates it
+([tools/community-mappings](../../tools/community-mappings)).
+
 Desktop builds also build the controller-free tests (`FREESTICK_BUILD_TESTS`)
 and the examples (`FREESTICK_BUILD_EXAMPLES`), both on by default when this
 directory is the top-level project and off for Android, iOS, tvOS and the web.

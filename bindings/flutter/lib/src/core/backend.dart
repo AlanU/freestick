@@ -24,6 +24,7 @@ abstract interface class FreeStickBackend {
       ControllerInput input, InputAction action);
   void removeMappings(int vendorId, int productId);
   MappingSource mappingSource(int vendorId, int productId);
+  int loadCommunityMappings(String text);
   void rumble(int id);
   void vibrate(int id, double weak, double strong, int durationMilliseconds);
   void stopVibration(int id);

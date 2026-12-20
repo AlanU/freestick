@@ -71,14 +71,27 @@ namespace freestick
 
     /// Where a controller's mapping (its logical inputs) comes from. Listed in
     /// the order FreeStick resolves them: an application mapping replaces a
-    /// built-in one, and providers are asked only when neither exists.
+    /// built-in one, providers are asked only when neither exists, and the
+    /// last two are used only when nothing else has a mapping.
     enum FSMappingSource
     {
         FSMappingNone = 0,        ///< no mapping: elements are reported as unknown inputs with their values
         FSMappingApplication = 1, ///< added at runtime with addMapping
         FSMappingBuiltIn = 2,     ///< one of FreeStick's built-in mappings
         FSMappingPlatform = 3,    ///< the platform API names the controls (GameController, XInput, Android, the browser's standard gamepad)
-        FSMappingProvider = 4     ///< supplied by a registered IFSMappingProvider
+        FSMappingProvider = 4,    ///< supplied by a registered IFSMappingProvider
+        FSMappingCommunity = 5,   ///< from the community list (SDL_GameControllerDB); not checked by FreeStick
+        FSMappingAutomatic = 6    ///< made from the controller's own description: only the controls it makes clear
+    };
+
+    /// The mappings FreeStick uses for controllers nothing else has a mapping
+    /// for (flags; see IFSDeviceManager::setFallbackMappings).
+    enum FSFallbackMappings
+    {
+        FSFallbackNone = 0,
+        FSFallbackCommunity = 1, ///< FSMappingCommunity
+        FSFallbackAutomatic = 2, ///< FSMappingAutomatic
+        FSFallbackAll = 3
     };
 
     /// What FreeStick knows about a connected controller. Each value comes

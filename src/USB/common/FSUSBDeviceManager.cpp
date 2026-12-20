@@ -26,6 +26,7 @@ and must not be misrepresented as being the original software.
 **************************************************************************/
 
 #include "USB/common/FSUSBDeviceManager.h"
+#include "USB/common/FSAutomaticMapping.h"
 #include "baseClasses/FSBaseManager.h"
 #include "USB/common/FSUSBDevice.h"
 #include "USB/common/FSUSBJoystick.h"
@@ -1128,13 +1129,42 @@ void FSUSBDeviceManager::removeMappingProvider(IFSMappingProvider & provider)
     _mappingProviders.erase(std::remove(_mappingProviders.begin(), _mappingProviders.end(), &provider), _mappingProviders.end());
 }
 
+void FSUSBDeviceManager::setFallbackMappings(unsigned int fallbacks)
+{
+    if(fallbacks == _fallbackMappings)
+        return;
+    _fallbackMappings = fallbacks;
+    resolveFallbackMappingsAgain();
+}
+
+size_t FSUSBDeviceManager::loadCommunityMappings(const char * text, size_t length)
+{
+    if(!_communityMappings.load(text, length))
+        return 0;
+    resolveFallbackMappingsAgain();
+    return _communityMappings.size();
+}
+
 void FSUSBDeviceManager::willAddDevice(FSBaseDevice * device)
 {
-    if(_mappingProviders.empty())
-        return;
     FSUSBJoystick * joystick = dynamic_cast<FSUSBJoystick *>(device);
-    if(joystick != NULL)
-        askMappingProviders(*joystick);
+    if(joystick == NULL)
+        return;
+    const FSMappingSource source = getMappingSource(joystick->getVendorID(), joystick->getProductID());
+    if(source == FSMappingCommunity || source == FSMappingAutomatic)
+    {
+        // Made for the elements of an earlier controller. Another one with
+        // the same IDs can have others, so make it again unless one is in use.
+        for(const auto & other : deviceMap)
+        {
+            const FSUSBJoystick * connected = dynamic_cast<const FSUSBJoystick *>(other.second);
+            if(connected != NULL && connected != joystick && connected->getVendorID() == joystick->getVendorID() &&
+               connected->getProductID() == joystick->getProductID())
+                return;
+        }
+        removeMappings(joystick->getVendorID(), joystick->getProductID());
+    }
+    resolveMapping(*joystick);
 }
 
 namespace
@@ -1164,30 +1194,82 @@ namespace
     }
 }
 
-// Asks the mapping providers, in order, for a controller with no mapping.
-// Only for controllers with known vendor and product IDs, which FreeStick's
-// mapping tables are keyed by, and that use those tables.
-bool FSUSBDeviceManager::askMappingProviders(FSUSBJoystick & joystick)
+// Finds a mapping for a controller with none: the mapping providers, then the
+// community list, then what the controller's description makes clear. Only for
+// controllers with known vendor and product IDs, which FreeStick's mapping
+// tables are keyed by, and that use those tables.
+void FSUSBDeviceManager::resolveMapping(FSUSBJoystick & joystick)
 {
-    if(joystick.hasPlatformMapping())
-        return false;
+    if((_mappingProviders.empty() && _fallbackMappings == FSFallbackNone) || joystick.hasPlatformMapping() ||
+       getMappingSource(joystick.getVendorID(), joystick.getProductID()) != FSMappingNone)
+        return;
     FSMappingRequest request;
     joystick.describe(request.device);
     const bool identified = (request.device.vendorIDSource == FSInfoHardware || request.device.vendorIDSource == FSInfoPlatform) &&
                             (request.device.productIDSource == FSInfoHardware || request.device.productIDSource == FSInfoPlatform);
     if(!identified)
-        return false;
+        return;
     request.vendorID = joystick.getVendorID();
     request.productID = joystick.getProductID();
-    if(getMappingSource(request.vendorID, request.productID) != FSMappingNone)
-        return false;
     for(auto & element : joystick)
     {
         FSElementCapabilities capabilities;
         joystick.describeElement(element.second, capabilities);
         request.elements.push_back(capabilities);
     }
+    if(askMappingProviders(request))
+        return;
 
+    // DirectInput renames and renumbers axes: the list's order and the HID
+    // usages do not describe its elements.
+    if(request.device.api == FSInputAPIDirectInput)
+        return;
+    std::vector<FSMappingEntry> entries;
+    if((_fallbackMappings & FSFallbackCommunity) != 0 && _communityMappings.provideMapping(request, entries))
+    {
+        useMapping(request, entries, FSMappingCommunity);
+        return;
+    }
+    entries.clear();
+    // A browser also gives the controller through its Gamepad API, which
+    // already has these controls.
+    if((_fallbackMappings & FSFallbackAutomatic) != 0 && request.device.api != FSInputAPIWebHID &&
+       FSProvideAutomaticMapping(request, entries))
+        useMapping(request, entries, FSMappingAutomatic);
+}
+
+// After the fallbacks or the community list changed: connected controllers
+// that have no mapping, or one of these, get theirs again.
+void FSUSBDeviceManager::resolveFallbackMappingsAgain()
+{
+    for(auto & mapping : std::unordered_map<deviceID,FSMappingSource>(_mappingSources))
+    {
+        if(mapping.second == FSMappingCommunity || mapping.second == FSMappingAutomatic)
+            removeMappings(static_cast<vendorIDType>(mapping.first & 0xffffffff), static_cast<productIDType>(mapping.first >> 32));
+    }
+    for(auto & device : deviceMap)
+    {
+        FSUSBJoystick * joystick = dynamic_cast<FSUSBJoystick *>(device.second);
+        if(joystick != NULL)
+            resolveMapping(*joystick);
+    }
+}
+
+void FSUSBDeviceManager::useMapping(const FSMappingRequest & request, const std::vector<FSMappingEntry> & entries,
+                                    FSMappingSource source)
+{
+    for(const FSMappingEntry & entry : entries)
+    {
+        if(entry.isRange)
+            addMapping(request.vendorID, request.productID, entry.elementID, entry.minimum, entry.maximum, entry.input, entry.action);
+        else
+            addMapping(request.vendorID, request.productID, entry.elementID, entry.input);
+    }
+    _mappingSources[createVPId(request.vendorID, request.productID)] = source;
+}
+
+bool FSUSBDeviceManager::askMappingProviders(const FSMappingRequest & request)
+{
     std::vector<FSMappingEntry> entries;
     for(size_t index = 0; index < _mappingProviders.size(); ++index)
     {
@@ -1207,14 +1289,7 @@ bool FSUSBDeviceManager::askMappingProviders(FSUSBJoystick & joystick)
                       <<request.vendorID<<":"<<request.productID<<"; trying the next one"<<std::endl;
             continue;
         }
-        for(const FSMappingEntry & entry : entries)
-        {
-            if(entry.isRange)
-                addMapping(request.vendorID, request.productID, entry.elementID, entry.minimum, entry.maximum, entry.input, entry.action);
-            else
-                addMapping(request.vendorID, request.productID, entry.elementID, entry.input);
-        }
-        _mappingSources[createVPId(request.vendorID, request.productID)] = FSMappingProvider;
+        useMapping(request, entries, FSMappingProvider);
         EE_INFO<<"FreeStick: mapping for "<<request.vendorID<<":"<<request.productID<<" from provider "<<provider->getName()<<std::endl;
         return true;
     }

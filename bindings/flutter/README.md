@@ -22,6 +22,8 @@ about the controller and where that information comes from.
 - The current state of every named input (`inputStates`), also after events
   were lost.
 - Mappings by vendor and product ID for controllers FreeStick does not know.
+- A community list of about a thousand more controllers, with clear names
+  ("Button 3") for controls nothing has a mapping for.
 - Rumble, with separate weak and strong motors where the platform allows it.
 
 ## Platforms
@@ -80,6 +82,28 @@ Buttons are 1 when pressed; at rest the value depends on the backend, so use
 and -1 or 0 at rest, depending on the backend. Each stick learns its resting
 dead zone in the first moments after it connects.
 
+### Controllers FreeStick does not know
+
+On macOS and with WebHID, a controller without a built-in mapping gets one
+from a community list (`MappingSource.community`) or, for the controls that
+are clear from its own description, an automatic one
+(`MappingSource.automatic`). Neither has been checked by FreeStick, so an app
+may want to say so. Controls without a mapping have an `ElementInfo.label`
+such as "Button 3".
+
+The list comes with FreeStick. To use a newer one, download it and pass its
+text to FreeStick:
+
+```dart
+// With package:http, for example. FreeStick does not use the network itself.
+final response = await http.get(Uri.parse(
+    'https://raw.githubusercontent.com/mdqinc/SDL_GameControllerDB/master/gamecontrollerdb.txt'));
+if (response.statusCode == 200) freestick.loadCommunityMappings(response.body);
+```
+
+`FreeStick.open(communityMappings: false, automaticMappings: false)` turns
+both off.
+
 ### Android
 
 Android delivers controller input to the Activity. Forward it to FreeStick in
@@ -137,4 +161,5 @@ was assembled from.
 ## License
 
 zlib. See [LICENSE](LICENSE). The bundled FreeStick sources keep their
-notices, including Apple's sample code licence for the macOS IOHID helpers.
+notices, including Apple's sample code licence for the macOS IOHID helpers and the
+SDL_GameControllerDB licence (zlib) for the community list of mappings.

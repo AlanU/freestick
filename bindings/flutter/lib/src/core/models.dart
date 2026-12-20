@@ -212,9 +212,16 @@ class ElementInfo {
     required this.mappingSource,
     required this.hasReportedValue,
     required this.inputs,
+    this.label = '',
   });
 
   final int id;
+
+  /// The English name of the physical control, from its HID usage: "Button
+  /// 3", "X axis", "Hat switch". The number is the one the controller gives
+  /// the button, not where the button is. For elements without [inputs];
+  /// empty when the controller gives no usage with a common name.
+  final String label;
   final ElementKind kind;
   final InfoSource kindSource;
   final int minimum;

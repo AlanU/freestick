@@ -44,6 +44,8 @@ class FakeBackend implements FreeStickBackend {
   @override
   MappingSource mappingSource(int vendorId, int productId) => MappingSource.application;
   @override
+  int loadCommunityMappings(String text) => text.length;
+  @override
   void rumble(int id) => calls.add('rumble $id');
   @override
   void vibrate(int id, double weak, double strong, int durationMilliseconds) =>
@@ -79,6 +81,7 @@ void main() {
         action: InputAction.pressed);
     expect(backend.calls, ['update', 'read 256', 'vibrate 2 0.25 1.0 150', 'range 3 0..7 dpadUp pressed']);
     expect(freestick.mappingSource(vendorId: 1, productId: 2), MappingSource.application);
+    expect(freestick.loadCommunityMappings('list'), 4);
     expect(await freestick.requestDevices(), 0);
   });
 

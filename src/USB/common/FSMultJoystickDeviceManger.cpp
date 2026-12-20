@@ -259,6 +259,20 @@ void FSMultJoystickDeviceManger::removeMappingProvider(IFSMappingProvider & prov
         manager->removeMappingProvider(provider);
 }
 
+void FSMultJoystickDeviceManger::setFallbackMappings(unsigned int fallbacks)
+{
+    for(unique_ptr_of_managers & manager : managers)
+        manager->setFallbackMappings(fallbacks);
+}
+
+size_t FSMultJoystickDeviceManger::loadCommunityMappings(const char * text, size_t length)
+{
+    size_t controllers = 0;
+    for(unique_ptr_of_managers & manager : managers)
+        controllers = manager->loadCommunityMappings(text, length);
+    return controllers;
+}
+
 bool FSMultJoystickDeviceManger::vibrateControllerMotors(idNumber deviceID, float weakMotor, float strongMotor, unsigned int durationMilliseconds)
 {
     managerType * manager = findManagerForDevice(deviceID);

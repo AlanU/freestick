@@ -1,5 +1,6 @@
 // Copyright (C) 2026 Alan Uthoff. zlib License (see LICENSE).
 
+import 'dart:convert';
 import 'dart:ffi';
 import 'dart:io';
 
@@ -52,8 +53,10 @@ Future<int> closeLeftoverContexts() async {
   }
 }
 
-Future<FreeStickBackend> createFreeStickBackend({required int eventCapacity, required bool rawInput}) async =>
-    FfiBackend.create(loadFreeStickFunctions(), eventCapacity: eventCapacity, rawInput: rawInput);
+Future<FreeStickBackend> createFreeStickBackend(
+        {required int eventCapacity, required bool rawInput, required int disabledFallbacks}) async =>
+    FfiBackend.create(loadFreeStickFunctions(),
+        eventCapacity: eventCapacity, rawInput: rawInput, disabledFallbacks: disabledFallbacks);
 
 /// A FreeStick context through FFI. Buffers are allocated once and reused.
 class FfiBackend implements FreeStickBackend {
@@ -64,6 +67,7 @@ class FfiBackend implements FreeStickBackend {
   static FfiBackend create(FreestickFunctions c,
       {required int eventCapacity,
       required bool rawInput,
+      int disabledFallbacks = 0,
       int Function(Pointer<FreestickOptions>, Pointer<Pointer<Void>>)? create}) {
     if (c.apiVersion() >> 16 != bindingsApiVersion >> 16) {
       throw FreeStickException(FreeStickException.versionMismatch,
@@ -76,7 +80,8 @@ class FfiBackend implements FreeStickBackend {
         ..structSize = sizeOf<FreestickOptions>()
         ..apiVersion = bindingsApiVersion
         ..eventCapacity = eventCapacity
-        ..rawInput = rawInput ? 1 : 0;
+        ..rawInput = rawInput ? 1 : 0
+        ..disabledFallbacks = disabledFallbacks;
       final status = (create ?? c.create)(options, out);
       if (status != 0) {
         throw FreeStickException(status, 'FreeStick could not start: ${c.statusName(status).toDartString()}');
@@ -301,12 +306,24 @@ class FfiBackend implements FreeStickBackend {
                 mappingSource: MappingSource.fromCode(e.mappingSource),
                 hasReportedValue: e.hasReportedValue != 0,
                 inputs: inputsFromCodes([for (var i = 0; i < count; ++i) e.inputs[i]]),
+                label: e.usageSource == 0 ? '' : _label(e.usagePage, e.usage),
               );
             }(),
         ];
       } finally {
         calloc.free(buffer);
       }
+    }
+  }
+
+  String _label(int usagePage, int usage) {
+    // _count holds the number of elements being read.
+    final length = calloc<Uint32>();
+    try {
+      final status = _c.elementLabel(usagePage, usage, _name, _nameCapacity, length);
+      return status == 0 && length.value > 0 ? _name.toDartString() : '';
+    } finally {
+      calloc.free(length);
     }
   }
 
@@ -326,6 +343,19 @@ class FfiBackend implements FreeStickBackend {
   MappingSource mappingSource(int vendorId, int productId) {
     _check(_c.getMappingSource(_context, vendorId, productId, _count));
     return MappingSource.fromCode(_count.value);
+  }
+
+  @override
+  int loadCommunityMappings(String text) {
+    final bytes = utf8.encode(text);
+    final buffer = malloc<Uint8>(bytes.length + 1);
+    try {
+      buffer.asTypedList(bytes.length).setAll(0, bytes);
+      _check(_c.loadCommunityMappings(_context, buffer.cast<Utf8>(), bytes.length, _count));
+      return _count.value;
+    } finally {
+      malloc.free(buffer);
+    }
   }
 
   @override

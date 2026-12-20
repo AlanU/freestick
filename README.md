@@ -18,7 +18,7 @@ FreeStick powers the controller support in the GameSalad engine. It has no depen
 - **Automatic dead zones.** Each stick learns its resting range when the controller connects, so a stick that rests slightly off-centre still reads as centred, with no per-controller tuning.
 - **Hot-plug at any time.** Controllers can connect and disconnect while the application runs; each connection gets its own device ID and a connect or disconnect event.
 - **Named inputs:** shoulders, triggers, sticks, stick buttons, D-pad, Start, Select and Home, with normalized values, through one listener interface on every platform.
-- **Built-in mappings** for [many controllers](#tested-controllers).
+- **Built-in mappings** for [many controllers](#tested-controllers), and [community mappings](#controllers-without-a-built-in-mapping) for about a thousand more.
 - **Rumble** where the platform and controller support it.
 - **Small and portable:** C++11, built with CMake, no third-party libraries.
 
@@ -136,6 +136,21 @@ HID controllers report numbered elements, not named buttons. FreeStick identifie
 
 On the HID backends (macOS IOHID and WebHID), add or replace mappings at runtime with `FSUSBDeviceManager::addMapping` (single elements or value ranges, such as hat switch positions) and `removeMappings`; connected controllers pick up the change straight away.
 
+### Controllers without a built-in mapping
+
+When neither the application, FreeStick, the platform nor a mapping provider has a mapping for a HID controller (macOS IOHID and WebHID), FreeStick tries two more things:
+
+1. **The community list.** FreeStick includes a list of about a thousand controllers made from [SDL_GameControllerDB](https://github.com/mdqinc/SDL_GameControllerDB), the mapping database SDL games use, filtered and converted to FreeStick's form. FreeStick has not tested these controllers. Where entries for one controller disagree about a button, that button is left unmapped. An entry that names a button, stick or hat switch the connected controller does not have is not used.
+2. **The controller's own description.** For a controller on no list, FreeStick maps only the controls whose meaning is certain enough: a hat switch or D-pad buttons, the X and Y axes as the left stick when the D-pad is somewhere else, Start, Select, Home and main menu buttons by their HID usages, and an accelerator and brake as triggers. Not used with WebHID, where the browser's own gamepad already has these.
+
+Everything else stays an unknown input. A controller that calls a button "Button 3" does not say where that button is, so FreeStick does not guess; `FSElementLabel` (`common/FSElementLabel.h`) gives its name to show the user: "Button 3", "X axis", "Hat switch".
+
+`getMappingSource` and the capabilities say which was used (`FSMappingCommunity`, `FSMappingAutomatic`), so an application can tell the user that a mapping is unverified. `setFallbackMappings` turns either or both off, and a mapping added with `addMapping` always wins.
+
+**A newer list.** An application can give FreeStick a newer copy of the list at any time: download [gamecontrollerdb.txt](https://raw.githubusercontent.com/mdqinc/SDL_GameControllerDB/master/gamecontrollerdb.txt) (or ship it) and pass its text to `loadCommunityMappings`. FreeStick does not use the network itself. To build FreeStick without the bundled list (about 28 KB), set the CMake option `FREESTICK_COMMUNITY_MAPPINGS` to `OFF`; iOS, tvOS and Android builds never include it, as the platform maps controllers there.
+
+Is a controller mapped wrongly or missing? Corrections to the list are welcome at SDL_GameControllerDB, where SDL games benefit too; [tools/community-mappings](tools/community-mappings) describes how FreeStick's copy is made and updated.
+
 ### Input names
 
 `FSDeviceInput` names follow an Xbox-style layout. This is where each one usually sits on Xbox and PlayStation controllers:
@@ -170,10 +185,10 @@ Every device manager implements `IFSDeviceManager` (`Interfaces/IFSDeviceManager
 
 - **Capabilities.** `getDeviceCapabilities` and `getElementCapabilities` report what FreeStick knows about a connected controller: its controller API, vendor and product ID, names, buttons, axes, hats and triggers, each element's range and HID usage, the inputs it is mapped to, rumble support, and where the mapping comes from. Every piece of information says where it came from (`FSInfoSource`: the device, the platform, a mapping, or a stand-in value such as the IDs XInput does not give). Nothing is guessed: what a platform does not report is `FSInfoUnknown`.
 - **Raw input.** An `IFSRawInputListener` receives element values as the backend reads them, before mapping, dead zones and normalization, with the element's range and the platform's input time where it is known. IOHID, WebHID and DirectInput report device values; XInput and the browser's Gamepad API report values their platform processed; GameController and Android report no raw values.
-- **Mapping providers.** An `IFSMappingProvider` supplies a mapping for a controller FreeStick has none for. FreeStick resolves a controller's mapping in this order: a mapping the application added with `addMapping`, then a built-in mapping or the platform's own (GameController, XInput, Android, the browser's standard layout), then the registered providers in order, and otherwise no mapping, with elements reported as unknown inputs. `getMappingSource` tells which applied.
+- **Mapping providers.** An `IFSMappingProvider` supplies a mapping for a controller FreeStick has none for. FreeStick resolves a controller's mapping in this order: a mapping the application added with `addMapping`, then a built-in mapping or the platform's own (GameController, XInput, Android, the browser's standard layout), then the registered providers in order, then the [community list and the controller's own description](#controllers-without-a-built-in-mapping), and otherwise no mapping, with elements reported as unknown inputs. `getMappingSource` tells which applied.
 - **Extensions.** An `IFSExtension` packages listeners and providers: the manager calls its `attach` when it is added with `addExtension` and its `detach` when it is removed or the manager is destroyed. Extensions are compiled in (no plug-in loading) and checked against `FREESTICK_EXTENSION_INTERFACE_VERSION`.
 
-A manager belongs to the thread that calls `init()` and `update()`; every call and callback happens on that thread, and FreeStick takes no locks. With no extensions, providers or raw input listeners, FreeStick behaves exactly as before. [examples/extension](examples/extension) is a small extension that prints each controller's capabilities and counts its input.
+A manager belongs to the thread that calls `init()` and `update()`; every call and callback happens on that thread, and FreeStick takes no locks. [examples/extension](examples/extension) is a small extension that prints each controller's capabilities and counts its input.
 
 ## C API and Flutter
 
@@ -246,3 +261,5 @@ Contributions are welcome, especially new controller mappings, a Linux backend, 
 ## License
 
 FreeStick is licensed under the [zlib license](https://opensource.org/licenses/Zlib): you may use it in any software, including commercial software, and alter and redistribute it freely, provided the origin is not misrepresented. See [LICENSE](LICENSE).
+
+The community list of controller mappings is an altered version of [SDL_GameControllerDB](https://github.com/mdqinc/SDL_GameControllerDB), copyright Sam Lantinga and also under the zlib license; its notice is in [src/USB/common/FSCommunityMappingData.cpp](src/USB/common/FSCommunityMappingData.cpp). FreeStick does not contain or need SDL.

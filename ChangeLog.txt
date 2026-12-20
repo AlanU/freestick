@@ -4,6 +4,8 @@ Features:
   Controller and element capabilities, with the source of each piece of information (getDeviceCapabilities, getElementCapabilities)
   Raw input: element values before mapping and normalization (IFSRawInputListener)
   Mapping providers for controllers without a mapping, and the source of each controller's mapping (IFSMappingProvider, getMappingSource)
+  Community mappings for about a thousand more controllers (SDL_GameControllerDB), newer lists at run time (loadCommunityMappings), and automatic mappings for the controls a controller's description makes clear (setFallbackMappings)
+  Names for controls without a mapping, such as "Button 3" (FSElementLabel)
   Static extensions (IFSExtension) and an example extension
   Controller-free tests, run with CTest
   C API (bindings/c): static and shared libraries, a browser module, and the C API in the release packages

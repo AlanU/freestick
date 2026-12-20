@@ -29,6 +29,7 @@ and must not be misrepresented as being the original software.
 #include "common/FSTypes.h"
 #include "common/FSCapabilities.h"
 #include "Interfaces/IFSEvent.h"
+#include <cstddef>
 #include <vector>
 
 namespace freestick
@@ -87,6 +88,17 @@ namespace freestick
         virtual FSMappingSource getMappingSource(vendorIDType vendorID, productIDType productID) = 0;
         virtual void addMappingProvider(IFSMappingProvider & provider) = 0;
         virtual void removeMappingProvider(IFSMappingProvider & provider) = 0;
+        /// Which mappings to use for controllers nothing else has a mapping
+        /// for: FSFallbackMappings flags, FSFallbackAll by default.
+        /// Connected controllers follow a change straight away.
+        virtual void setFallbackMappings(unsigned int fallbacks) = 0;
+        /// Uses another copy of the community list, such as a newer one the
+        /// application downloaded, in place of the one bundled with
+        /// FreeStick: the text of SDL_GameControllerDB's gamecontrollerdb.txt.
+        /// The text is not kept. Connected controllers follow straight away.
+        /// Returns how many controllers the list has; 0, with the current
+        /// list kept, when the text has no usable entry.
+        virtual size_t loadCommunityMappings(const char * text, size_t length) = 0;
 
         /// Rumble, where the controller supports it (see FSUSBJoystick).
         virtual void vibrateController(idNumber deviceID) = 0;
