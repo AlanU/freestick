@@ -160,6 +160,30 @@ FS_TEST(c_owner_thread_only)
     FS_CHECK(freestick_update(fixture.context) == FREESTICK_OK);
 }
 
+FS_TEST(c_wait)
+{
+    Fixture fixture;
+    uint32_t count = 99;
+    FS_CHECK(freestick_wait(NULL, 0, &count) == FREESTICK_ERROR_INVALID_ARGUMENT);
+    FS_CHECK(freestick_wait(fixture.context, 0, NULL) == FREESTICK_ERROR_INVALID_ARGUMENT);
+    // Nothing happens: it returns after the timeout.
+    const int64_t start = freestick_now_ns();
+    FS_CHECK(freestick_wait(fixture.context, 30, &count) == FREESTICK_OK);
+    FS_CHECK(count == 0);
+    FS_CHECK(freestick_now_ns() - start >= 30 * 1000000LL);
+    // Events already waiting: it returns at once and leaves them to be read.
+    fixture.manager.connect(0x046d, 0xc216, f310);
+    const int64_t before = freestick_now_ns();
+    FS_CHECK(freestick_wait(fixture.context, 60000, &count) == FREESTICK_OK);
+    FS_CHECK(count == 1);
+    FS_CHECK(freestick_now_ns() - before < 30000 * 1000000LL);
+    FS_CHECK(fixture.read().size() == 1);
+    freestick_status status = FREESTICK_OK;
+    std::thread other([&]() { status = freestick_wait(fixture.context, 0, &count); });
+    other.join();
+    FS_CHECK(status == FREESTICK_ERROR_WRONG_THREAD);
+}
+
 FS_TEST(c_connection_and_input_events)
 {
     Fixture fixture;

@@ -370,6 +370,16 @@ FREESTICK_C_FUNCTION(void) freestick_destroy(freestick_context *context);
 FREESTICK_C_FUNCTION(uint32_t) freestick_destroy_all(void);
 /* Reads new input on backends that poll and queues events. */
 FREESTICK_C_FUNCTION(freestick_status) freestick_update(freestick_context *context);
+/* freestick_update until events are waiting to be read or timeout_ms have
+ * passed. For programs without an event loop of their own, such as console
+ * programs and scripts: on Apple platforms controller input arrives through
+ * the main thread's run loop, which this runs meanwhile. Programs with a user
+ * interface or a game loop call freestick_update instead.
+ * *out_count is the number of events waiting.
+ * FREESTICK_ERROR_UNSUPPORTED in browsers and on Android, where input cannot
+ * arrive while the main thread waits. */
+FREESTICK_C_FUNCTION(freestick_status) freestick_wait(freestick_context *context, uint32_t timeout_ms,
+                                                      uint32_t *out_count);
 /* The message of the last error on this context ("" when none); valid until
  * the next call with the context. */
 FREESTICK_C_FUNCTION(const char *) freestick_last_error(freestick_context *context);

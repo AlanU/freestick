@@ -81,3 +81,6 @@ build/CMake/.idea/
 
 # Doxygen output; published to GitHub Pages by .github/workflows/docs.yml
 /doc/html/
+
+# Python bytecode
+__pycache__/

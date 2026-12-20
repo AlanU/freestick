@@ -70,6 +70,11 @@ for (uint32_t i = 0; i < count; ++i) {
 freestick_destroy(context);
 ```
 
+A console program without a loop of its own can call
+`freestick_wait(context, timeout_ms, &count)` in place of `freestick_update`:
+it waits until there are events to read. On Apple platforms it also runs the
+main run loop, which delivers controller input.
+
 [examples/minimal.c](examples/minimal.c) lists controllers as they connect
 and prints button presses.
 
@@ -78,7 +83,8 @@ and prints button presses.
 - **Threading.** A context belongs to the thread that created it; calls from
   another thread return `FREESTICK_ERROR_WRONG_THREAD`. On Apple platforms and
   Android create it on the main thread, where the platform delivers controller
-  input; on Apple platforms that thread's run loop must run. There are no
+  input; on Apple platforms that thread's run loop must run, which user
+  interface frameworks, game engines and `freestick_wait` do. There are no
   callbacks and no locks. `freestick_destroy_all` destroys every context the
   calling thread created and has not destroyed, for environments that restart
   an application's code inside a running process (a development hot restart).

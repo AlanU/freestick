@@ -38,7 +38,11 @@ and must not be misrepresented as being the original software.
 #include <thread>
 #include <vector>
 #if defined(__APPLE__)
+#include <CoreFoundation/CoreFoundation.h>
 #include <pthread.h>
+// From the Objective-C runtime, which FreeStick's Apple backends link.
+extern "C" void * objc_autoreleasePoolPush(void);
+extern "C" void objc_autoreleasePoolPop(void * pool);
 #elif defined(__ANDROID__)
 #include <unistd.h>
 #endif
@@ -544,6 +548,54 @@ freestick_status freestick_update(freestick_context * context)
         return status;
     context->manager->update();
     return FREESTICK_OK;
+}
+
+freestick_status freestick_wait(freestick_context * context, uint32_t timeout_ms, uint32_t * out_count)
+{
+    freestick_status status = enter(context);
+    if (status != FREESTICK_OK)
+        return status;
+    if (out_count == NULL)
+        return context->fail(FREESTICK_ERROR_INVALID_ARGUMENT, "out_count is null");
+#if defined(__EMSCRIPTEN__) || defined(__ANDROID__)
+    (void)timeout_ms;
+    *out_count = static_cast<uint32_t>(context->count);
+    return context->fail(FREESTICK_ERROR_UNSUPPORTED, "input cannot arrive here while the main thread waits");
+#else
+    using std::chrono::steady_clock;
+    using std::chrono::milliseconds;
+    const steady_clock::time_point end = steady_clock::now() + milliseconds(timeout_ms);
+    const steady_clock::duration interval = milliseconds(4);  // for backends that poll
+    for (;;)
+    {
+#if defined(__APPLE__)
+        // Without an application object nothing else empties a pool here.
+        void * const pool = objc_autoreleasePoolPush();
+#endif
+        context->manager->update();
+        const steady_clock::duration left = end - steady_clock::now();
+        const bool done = context->count > 0 || left <= steady_clock::duration::zero();
+        if (!done)
+        {
+            const steady_clock::duration pause = std::min(left, interval);
+#if defined(__APPLE__)
+            const CFTimeInterval seconds = std::chrono::duration<double>(pause).count();
+            // Finished: the run loop has nothing to wait for and returns at once.
+            if (CFRunLoopRunInMode(kCFRunLoopDefaultMode, seconds, true) == kCFRunLoopRunFinished)
+                std::this_thread::sleep_for(pause);
+#else
+            std::this_thread::sleep_for(pause);
+#endif
+        }
+#if defined(__APPLE__)
+        objc_autoreleasePoolPop(pool);
+#endif
+        if (done)
+            break;
+    }
+    *out_count = static_cast<uint32_t>(context->count);
+    return FREESTICK_OK;
+#endif
 }
 
 const char * freestick_last_error(freestick_context * context)
