@@ -57,7 +57,7 @@ final class FreestickEvent extends Struct {
   @Uint32()
   external int lostCount;
   @Uint32()
-  external int reserved;
+  external int connection;
 }
 
 final class FreestickDeviceInfo extends Struct {
@@ -103,6 +103,23 @@ final class FreestickDeviceInfo extends Struct {
   external int forceFeedback;
   @Uint32()
   external int vibration;
+  @Uint32()
+  external int connection;
+}
+
+final class FreestickInputState extends Struct {
+  @Uint64()
+  external int sequence;
+  @Int64()
+  external int observedNs;
+  @Int32()
+  external int input;
+  @Uint32()
+  external int action;
+  @Float()
+  external double value;
+  @Uint32()
+  external int elementId;
 }
 
 const int elementMaxInputs = 8;
@@ -169,6 +186,10 @@ class FreestickFunctions {
         getDeviceInputs = library.lookupFunction<
             Int32 Function(Pointer<Void>, Uint32, Pointer<Int32>, Uint32, Pointer<Uint32>),
             int Function(Pointer<Void>, int, Pointer<Int32>, int, Pointer<Uint32>)>('freestick_get_device_inputs'),
+        getInputStates = library.lookupFunction<
+            Int32 Function(Pointer<Void>, Uint32, Pointer<FreestickInputState>, Uint32, Uint32, Pointer<Uint32>),
+            int Function(Pointer<Void>, int, Pointer<FreestickInputState>, int, int, Pointer<Uint32>)>(
+            'freestick_get_input_states'),
         getElements = library.lookupFunction<
             Int32 Function(Pointer<Void>, Uint32, Pointer<FreestickElementInfo>, Uint32, Uint32, Pointer<Uint32>),
             int Function(Pointer<Void>, int, Pointer<FreestickElementInfo>, int, int, Pointer<Uint32>)>(
@@ -205,6 +226,7 @@ class FreestickFunctions {
   final int Function(Pointer<Void>, int, int, Pointer<Utf8>, int, Pointer<Uint32>) getDeviceName;
   final int Function(Pointer<Void>, int, Pointer<Int32>, int, Pointer<Uint32>) getDeviceInputs;
   final int Function(Pointer<Void>, int, Pointer<FreestickElementInfo>, int, int, Pointer<Uint32>) getElements;
+  final int Function(Pointer<Void>, int, Pointer<FreestickInputState>, int, int, Pointer<Uint32>) getInputStates;
   final int Function(Pointer<Void>, int, int, int, int) addButtonMapping;
   final int Function(Pointer<Void>, int, int, int, int, int, int, int) addRangeMapping;
   final int Function(Pointer<Void>, int, int) removeMappings;

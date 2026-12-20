@@ -30,6 +30,7 @@ and must not be misrepresented as being the original software.
 #include <algorithm>
 #include <chrono>
 #include <cstring>
+#include <map>
 #include <memory>
 #include <new>
 #include <string>
@@ -191,6 +192,38 @@ struct freestick_context : public IFSJoystickListener, public IFSRawInputListene
     freestick_context * older = NULL; // this thread's contexts (threadContexts)
     freestick_context * newer = NULL;
 
+    // Each connected controller's connection number and the state of its
+    // mapped inputs (by freestick_input code), allocated when it connects.
+    enum { inputSlots = FREESTICK_INPUT_RIGHT_TRIGGER + 1 };
+    struct DeviceState
+    {
+        uint32_t connection = 0;
+        std::vector<freestick_input_state> inputs;
+    };
+    std::map<uint32_t, DeviceState> devices;
+    uint32_t connections = 0;
+
+    // The controller's state, made on first sight for a controller that was
+    // connected before this context saw it. NULL when out of memory.
+    DeviceState * deviceState(uint32_t deviceID, bool newConnection)
+    {
+        try
+        {
+            std::map<uint32_t, DeviceState>::iterator found = devices.find(deviceID);
+            if (found != devices.end() && !newConnection)
+                return &found->second;
+            DeviceState & state = devices[deviceID];
+            state.connection = ++connections;
+            state.inputs.assign(inputSlots, freestick_input_state());
+            return &state;
+        }
+        catch (...)
+        {
+            devices.erase(deviceID);
+            return NULL;
+        }
+    }
+
     // Queues an event; once the queue is full, later events are counted as
     // lost until the reader has made room for the overflow event.
     freestick_event * push(uint32_t type, idNumber deviceID)
@@ -213,31 +246,65 @@ struct freestick_context : public IFSJoystickListener, public IFSRawInputListene
 
     void pushInput(uint32_t type, FSDeviceInputEvent & input)
     {
-        freestick_event * event = push(type, input.getDeviceID());
+        const uint32_t deviceID = input.getDeviceID();
+        DeviceState * state = deviceState(deviceID, false);
+        freestick_event * event = push(type, deviceID);
+        const int32_t code = freestick_c::cInput(input.getInputType());
+        const FSEventAction action = input.getEventAction();
+        const uint32_t cAction = action == FSInputRest ? FREESTICK_ACTION_RELEASED
+                               : action == FSInputPressed ? FREESTICK_ACTION_PRESSED
+                               : FREESTICK_ACTION_CHANGED;
+        const uint32_t elementID = static_cast<uint32_t>(input.getControlID());
+        // The state is kept also when the event itself is lost.
+        if (state != NULL && code > FREESTICK_INPUT_NONE && code < inputSlots)
+        {
+            freestick_input_state & current = state->inputs[code];
+            current.sequence = sequence;
+            current.observed_ns = event != NULL ? event->observed_ns : freestick_now_ns();
+            current.input = code;
+            current.action = cAction;
+            current.value = input.getNewInputValue();
+            current.element_id = elementID;
+        }
         if (event == NULL)
             return;
-        event->element_id = static_cast<uint32_t>(input.getControlID());
-        event->input = freestick_c::cInput(input.getInputType());
-        const FSEventAction action = input.getEventAction();
-        event->action = action == FSInputRest ? FREESTICK_ACTION_RELEASED
-                      : action == FSInputPressed ? FREESTICK_ACTION_PRESSED
-                      : FREESTICK_ACTION_CHANGED;
+        event->connection = state != NULL ? state->connection : 0;
+        event->element_id = elementID;
+        event->input = code;
+        event->action = cAction;
         event->value = input.getNewInputValue();
         event->previous_value = input.getOldInputValue();
         copySourceTime(input.getSourceTimestamp(), *event);
     }
 
-    void onConnect(FSBaseEvent event) override { push(FREESTICK_EVENT_CONNECTED, event.getDeviceID()); }
-    void onDisconnect(FSBaseEvent event) override { push(FREESTICK_EVENT_DISCONNECTED, event.getDeviceID()); }
+    void onConnect(FSBaseEvent event) override
+    {
+        DeviceState * state = deviceState(event.getDeviceID(), true);
+        freestick_event * pushed = push(FREESTICK_EVENT_CONNECTED, event.getDeviceID());
+        if (pushed != NULL && state != NULL)
+            pushed->connection = state->connection;
+    }
+    void onDisconnect(FSBaseEvent event) override
+    {
+        std::map<uint32_t, DeviceState>::iterator found = devices.find(event.getDeviceID());
+        freestick_event * pushed = push(FREESTICK_EVENT_DISCONNECTED, event.getDeviceID());
+        if (found == devices.end())
+            return;
+        if (pushed != NULL)
+            pushed->connection = found->second.connection;
+        devices.erase(found);
+    }
     void onButtonDown(FSDeviceInputEvent event) override { pushInput(FREESTICK_EVENT_BUTTON_DOWN, event); }
     void onButtonUp(FSDeviceInputEvent event) override { pushInput(FREESTICK_EVENT_BUTTON_UP, event); }
     void onStickMove(FSDeviceInputEvent event) override { pushInput(FREESTICK_EVENT_MOVE, event); }
     void onUnknownChanged(FSDeviceInputEvent event) override { pushInput(FREESTICK_EVENT_UNKNOWN_INPUT, event); }
     void onRawInput(const FSRawInputEvent & raw) override
     {
+        DeviceState * state = deviceState(raw.deviceID, false);
         freestick_event * event = push(FREESTICK_EVENT_RAW_INPUT, raw.deviceID);
         if (event == NULL)
             return;
+        event->connection = state != NULL ? state->connection : 0;
         event->element_id = raw.elementID;
         event->action = FREESTICK_ACTION_CHANGED;
         event->raw_value = raw.value;
@@ -570,6 +637,10 @@ freestick_status freestick_get_device_info(freestick_context * context, uint32_t
     full.raw_value_source = freestick_c::cSource(capabilities.rawValueSource);
     full.force_feedback = capabilities.forceFeedback ? 1 : 0;
     full.vibration = cVibration(capabilities.vibrationSupport);
+    const freestick_context::DeviceState * state = context->deviceState(device_id, false);
+    if (state == NULL)
+        return context->fail(FREESTICK_ERROR_OUT_OF_MEMORY, "out of memory");
+    full.connection = state->connection;
     copySized(full, info, info->struct_size);
     return FREESTICK_OK;
 }
@@ -664,6 +735,47 @@ freestick_status freestick_get_elements(freestick_context * context, uint32_t de
         std::memcpy(out + index * element_size, &info, sizeof(info));
     }
     return found.size() > capacity ? FREESTICK_ERROR_BUFFER_TOO_SMALL : FREESTICK_OK;
+}
+
+freestick_status freestick_get_input_states(freestick_context * context, uint32_t device_id,
+                                            freestick_input_state * states, uint32_t capacity, uint32_t state_size,
+                                            uint32_t * out_count)
+{
+    freestick_status status = enter(context);
+    if (status != FREESTICK_OK)
+        return status;
+    if (out_count == NULL || (states == NULL && capacity > 0) || state_size < sizeof(freestick_input_state))
+        return context->fail(FREESTICK_ERROR_INVALID_ARGUMENT, "states, out_count or state_size is invalid");
+    FSDeviceCapabilities capabilities;
+    if (!context->manager->getDeviceCapabilities(device_id, capabilities))
+        return context->fail(FREESTICK_ERROR_NOT_FOUND, "no controller with this ID is connected");
+    const freestick_context::DeviceState * state = context->deviceState(device_id, false);
+    if (state == NULL)
+        return context->fail(FREESTICK_ERROR_OUT_OF_MEMORY, "out of memory");
+    // The controller's inputs, and any other mapped input that has reported.
+    bool listed[freestick_context::inputSlots] = {};
+    for (FSDeviceInput input : capabilities.inputs)
+    {
+        const int32_t code = freestick_c::cInput(input);
+        if (code > FREESTICK_INPUT_NONE && code < freestick_context::inputSlots)
+            listed[code] = true;
+    }
+    uint32_t written = 0;
+    unsigned char * out = reinterpret_cast<unsigned char *>(states);
+    for (int32_t code = 1; code < freestick_context::inputSlots; ++code)
+    {
+        if (!listed[code] && state->inputs[code].sequence == 0)
+            continue;
+        if (written < capacity)
+        {
+            freestick_input_state current = state->inputs[code];
+            current.input = code;
+            std::memcpy(out + static_cast<size_t>(written) * state_size, &current, sizeof(current));
+        }
+        ++written;
+    }
+    *out_count = written;
+    return written > capacity ? FREESTICK_ERROR_BUFFER_TOO_SMALL : FREESTICK_OK;
 }
 
 freestick_status freestick_add_button_mapping(freestick_context * context, uint32_t vendor_id, uint32_t product_id,

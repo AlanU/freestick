@@ -31,6 +31,8 @@ class FakeBackend implements FreeStickBackend {
   @override
   List<ElementInfo> elements(int id) => const [];
   @override
+  List<InputState> inputStates(int id) => const [];
+  @override
   void addButtonMapping(int vendorId, int productId, int elementId, ControllerInput input) =>
       calls.add('button $vendorId $productId $elementId ${input.name}');
   @override

@@ -114,6 +114,26 @@ void main() {
     expect(backend.readEvents(64), isEmpty);
   }, skip: skip);
 
+  test('connection numbers and input states', () {
+    final first = plug(logitech, f310);
+    expect(backend.controller(first)!.connection, 1);
+    hooks.send(first, button1, 1);
+    hooks.disconnect(first);
+    connected.remove(first);
+    expect(backend.inputStates(first), isEmpty);
+    final second = plug(logitech, f310);
+    expect(backend.controller(second)!.connection, 2);
+    expect(backend.readEvents(64).map((e) => e.connection), [1, 1, 1, 2]);
+    hooks.send(second, button1, 1);
+    final press = backend.readEvents(64).single as InputChanged;
+    final states = backend.inputStates(second);
+    expect(states.map((s) => s.input), containsAllInOrder(backend.controller(second)!.inputs));
+    final a = states.singleWhere((s) => s.input == ControllerInput.a);
+    expect([a.isPressed, a.sequence, a.value, a.elementId, a.observedNanoseconds],
+        [true, press.sequence, 1.0, button1, press.observedNanoseconds]);
+    expect(states.where((s) => s.input != ControllerInput.a).any((s) => s.reported), isFalse);
+  }, skip: skip);
+
   test('reads in parts and reports lost events', () {
     backend.close();
     backend = hooks.open(capacity: 3);

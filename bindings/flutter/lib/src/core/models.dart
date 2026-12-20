@@ -9,6 +9,7 @@ sealed class ControllerEvent {
     required this.sequence,
     required this.deviceId,
     required this.observedNanoseconds,
+    this.connection = 0,
   });
 
   final int sequence;
@@ -16,6 +17,11 @@ sealed class ControllerEvent {
   /// The controller, as listed by [FreeStick.deviceIds]. 0 for
   /// [EventsLost].
   final int deviceId;
+
+  /// The controller's connection number ([ControllerInfo.connection]): a
+  /// device ID can be reused after a controller disconnects, a connection
+  /// number is not. 0 for [EventsLost].
+  final int connection;
 
   /// When FreeStick queued the event, on the clock of
   /// `FreeStick.nowNanoseconds()` (native) or `performance.now()` scaled to
@@ -26,12 +32,14 @@ sealed class ControllerEvent {
 
 /// A controller connected.
 final class ControllerConnected extends ControllerEvent {
-  const ControllerConnected({required super.sequence, required super.deviceId, required super.observedNanoseconds});
+  const ControllerConnected(
+      {required super.sequence, required super.deviceId, required super.observedNanoseconds, super.connection});
 }
 
 /// A controller disconnected.
 final class ControllerDisconnected extends ControllerEvent {
-  const ControllerDisconnected({required super.sequence, required super.deviceId, required super.observedNanoseconds});
+  const ControllerDisconnected(
+      {required super.sequence, required super.deviceId, required super.observedNanoseconds, super.connection});
 }
 
 /// A mapped, normalized input: a button or D-pad press or release, or an
@@ -41,6 +49,7 @@ final class InputChanged extends ControllerEvent {
     required super.sequence,
     required super.deviceId,
     required super.observedNanoseconds,
+    super.connection,
     required this.input,
     required this.action,
     required this.value,
@@ -80,6 +89,7 @@ final class RawInput extends ControllerEvent {
     required super.sequence,
     required super.deviceId,
     required super.observedNanoseconds,
+    super.connection,
     required this.elementId,
     required this.value,
     required this.minimum,
@@ -138,9 +148,15 @@ class ControllerInfo {
     required this.rawValueSource,
     required this.forceFeedback,
     required this.vibration,
+    required this.connection,
   });
 
   final int id;
+
+  /// New for each connection and never reused while FreeStick is open,
+  /// unlike [id], which a platform can give to the next controller after
+  /// this one disconnects. Events carry it too.
+  final int connection;
 
   /// The name FreeStick shows for the controller; empty when unknown.
   final String name;
@@ -238,4 +254,39 @@ class FreeStickException implements Exception {
 
   @override
   String toString() => 'FreeStickException($status): $message';
+}
+
+/// The current state of one named input, as its last event reported it
+/// ([FreeStick.inputStates]).
+class InputState {
+  const InputState({
+    required this.input,
+    required this.action,
+    required this.value,
+    required this.elementId,
+    required this.sequence,
+    required this.observedNanoseconds,
+  });
+
+  final ControllerInput input;
+
+  /// The action of the last event; meaningful only when [reported].
+  final InputAction action;
+
+  /// The value of the last event (see [InputChanged.value]).
+  final double value;
+
+  /// The element that last changed it.
+  final int elementId;
+
+  /// The [ControllerEvent.sequence] of the last event; 0 when the input has
+  /// not reported since FreeStick saw the controller connect. A queued event
+  /// with this sequence or an earlier one is already part of the state.
+  final int sequence;
+
+  /// [ControllerEvent.observedNanoseconds] of the last event.
+  final int observedNanoseconds;
+
+  bool get reported => sequence != 0;
+  bool get isPressed => reported && action == InputAction.pressed;
 }

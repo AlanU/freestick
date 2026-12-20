@@ -17,8 +17,9 @@ import '../core/types.dart';
 
 const int _bindingsApiVersion = 0x010000;
 const int _eventSize = 88;
-const int _deviceInfoSize = 84;
+const int _deviceInfoSize = 88;
 const int _elementInfoSize = 80;
+const int _inputStateSize = 32;
 const int _scratchSize = 1024;
 
 extension type _Module(JSObject _) implements JSObject {
@@ -212,6 +213,7 @@ class WebBackend implements FreeStickBackend {
           sourceClock: u32(72),
           sourceResolutionNs: u32(76),
           lostCount: u32(80),
+          connection: u32(84),
         );
         if (event != null) result.add(event);
       }
@@ -293,7 +295,39 @@ class WebBackend implements FreeStickBackend {
       rawValueSource: InfoSource.fromCode(info[18]),
       forceFeedback: info[19] != 0,
       vibration: VibrationSupport(info[20]),
+      connection: info[21],
     );
+  }
+
+  @override
+  List<InputState> inputStates(int id) {
+    var capacity = 64;
+    while (true) {
+      final result = _withBuffer(capacity * _inputStateSize, (pointer) {
+        final status =
+            _call('freestick_get_input_states', [_context, id, pointer, capacity, _inputStateSize, _scratch]);
+        if (status == FreeStickException.notFound) return const <InputState>[];
+        if (status == FreeStickException.bufferTooSmall) return null;
+        _check(status);
+        final data = _view(_m, pointer, _count * _inputStateSize);
+        return [
+          for (var index = 0; index < _count; ++index)
+            () {
+              final o = index * _inputStateSize;
+              return inputStateFromFields(
+                sequence: _uint64(data, o),
+                observedNs: _int64(data, o + 8),
+                input: data.getInt32(o + 16, Endian.little),
+                action: data.getUint32(o + 20, Endian.little),
+                value: data.getFloat32(o + 24, Endian.little),
+                elementId: data.getUint32(o + 28, Endian.little),
+              );
+            }(),
+        ];
+      });
+      if (result != null) return result;
+      capacity = _count;
+    }
   }
 
   @override

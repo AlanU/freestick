@@ -7,13 +7,17 @@ everything below is described there in more detail.
 
 ## What it offers
 
-- Controller discovery and connection events.
+- Controller discovery and connection events. Each connection has its own
+  number, so a controller that reconnects (and may get its old device ID
+  back) is never confused with the one before it.
 - Identification: controller API, vendor and product ID, names, and where each
   value comes from (the device, the platform, a mapping, or a stand-in value).
 - Capabilities: element counts, each element's kind, range and HID usage, the
   named inputs it is mapped to, rumble support.
 - Input events with FreeStick's named inputs and normalized values, and
   optionally raw element values before mapping.
+- The current state of every named input (`freestick_get_input_states`),
+  kept up to date even when events are lost.
 - Mappings by vendor and product ID: add, remove, and ask where a mapping
   comes from.
 - Rumble: the default effect, weak and strong motors with a duration, stop.
@@ -82,7 +86,9 @@ and prints button presses.
 - **Events.** Events wait in a queue of `event_capacity` (1024 by default).
   When it is full, further events are counted and reported once by a
   `FREESTICK_EVENT_OVERFLOW` event with `lost_count`; `sequence` counts lost
-  events too.
+  events too. After an overflow, re-read the controller list and
+  `freestick_get_input_states`: each state's `sequence` is the event that
+  last changed it, so skip queued events that are not later.
 - **Time.** `observed_ns` is when FreeStick queued the event, on
   `freestick_now_ns()`'s monotonic clock. Where the platform says when it
   received the input, `source_time_ns` gives it on `source_clock`

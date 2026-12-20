@@ -149,6 +149,7 @@ class FfiBackend implements FreeStickBackend {
         sourceClock: e.sourceClock,
         sourceResolutionNs: e.sourceResolutionNs,
         lostCount: e.lostCount,
+        connection: e.connection,
       );
       if (event != null) result.add(event);
     }
@@ -232,7 +233,41 @@ class FfiBackend implements FreeStickBackend {
       rawValueSource: InfoSource.fromCode(i.rawValueSource),
       forceFeedback: i.forceFeedback != 0,
       vibration: VibrationSupport(i.vibration),
+      connection: i.connection,
     );
+  }
+
+  @override
+  List<InputState> inputStates(int id) {
+    var capacity = 64;
+    while (true) {
+      final buffer = calloc<FreestickInputState>(capacity);
+      try {
+        final status = _c.getInputStates(_context, id, buffer, capacity, sizeOf<FreestickInputState>(), _count);
+        if (status == FreeStickException.notFound) return const [];
+        if (status == FreeStickException.bufferTooSmall) {
+          capacity = _count.value;
+          continue;
+        }
+        _check(status);
+        return [
+          for (var index = 0; index < _count.value; ++index)
+            () {
+              final s = (buffer + index).ref;
+              return inputStateFromFields(
+                sequence: s.sequence,
+                observedNs: s.observedNs,
+                input: s.input,
+                action: s.action,
+                value: s.value,
+                elementId: s.elementId,
+              );
+            }(),
+        ];
+      } finally {
+        calloc.free(buffer);
+      }
+    }
   }
 
   @override

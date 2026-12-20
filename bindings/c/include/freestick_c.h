@@ -277,7 +277,7 @@ typedef struct freestick_event {
     uint32_t source_clock;   /* freestick_clock */
     uint32_t source_resolution_ns; /* 0 when not known */
     uint32_t lost_count;     /* overflow events: how many events were lost */
-    uint32_t reserved;
+    uint32_t connection;     /* the controller's connection number (freestick_device_info); 0 for overflow */
 } freestick_event;
 
 typedef struct freestick_device_info {
@@ -302,6 +302,8 @@ typedef struct freestick_device_info {
     uint32_t raw_value_source; /* where raw input values come from; UNKNOWN: none are reported */
     uint32_t force_feedback;   /* 1: the platform reports that it can rumble the controller */
     uint32_t vibration;        /* freestick_vibration flags */
+    uint32_t connection;       /* new for each connection, never reused by this context; device_id can be
+                                  reused after a controller disconnects */
 } freestick_device_info;
 
 #define FREESTICK_ELEMENT_MAX_INPUTS 8
@@ -321,6 +323,17 @@ typedef struct freestick_element_info {
     uint32_t input_count;   /* logical inputs mapped to it; the first FREESTICK_ELEMENT_MAX_INPUTS are in inputs */
     int32_t inputs[FREESTICK_ELEMENT_MAX_INPUTS];
 } freestick_element_info;
+
+/* The current state of one logical input, as its last event reported it. */
+typedef struct freestick_input_state {
+    uint64_t sequence;       /* the sequence of the event that last changed it; 0 when it has not
+                                reported since this context saw the controller connect */
+    int64_t observed_ns;     /* observed_ns of that event */
+    int32_t input;           /* freestick_input */
+    uint32_t action;         /* freestick_action of that event */
+    float value;             /* value of that event */
+    uint32_t element_id;     /* the element that changed it */
+} freestick_input_state;
 
 /* Library information; no context needed. */
 FREESTICK_C_FUNCTION(uint32_t) freestick_api_version(void);   /* FREESTICK_C_VERSION of the library */
@@ -379,6 +392,17 @@ FREESTICK_C_FUNCTION(freestick_status) freestick_get_device_inputs(freestick_con
 FREESTICK_C_FUNCTION(freestick_status) freestick_get_elements(freestick_context *context, uint32_t device_id,
                                                               freestick_element_info *elements, uint32_t capacity,
                                                               uint32_t element_size, uint32_t *out_count);
+
+/* The current state of each logical input of a controller, ascending by
+ * input: the inputs freestick_get_device_inputs lists and any other mapped
+ * input that has reported. Elements without a mapping (unknown inputs) are
+ * not included. The state includes events still queued and events lost to an
+ * overflow: after FREESTICK_EVENT_OVERFLOW, read the states again, and skip a
+ * queued event for an input whose state sequence is the same or later.
+ * state_size: sizeof(freestick_input_state). */
+FREESTICK_C_FUNCTION(freestick_status) freestick_get_input_states(freestick_context *context, uint32_t device_id,
+                                                                  freestick_input_state *states, uint32_t capacity,
+                                                                  uint32_t state_size, uint32_t *out_count);
 
 /* Mappings, by vendor and product ID, on backends that use FreeStick's
  * mapping tables (IOHID, WebHID, DirectInput). Connected controllers pick up

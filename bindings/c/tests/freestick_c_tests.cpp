@@ -39,10 +39,14 @@ using namespace fstest;
 // module's readers) rely on these sizes, with only 4- and 8-byte fields.
 static_assert(sizeof(freestick_options) == 16, "freestick_options layout");
 static_assert(sizeof(freestick_event) == 88, "freestick_event layout");
-static_assert(sizeof(freestick_device_info) == 84, "freestick_device_info layout");
+static_assert(sizeof(freestick_device_info) == 88, "freestick_device_info layout");
+static_assert(sizeof(freestick_input_state) == 32, "freestick_input_state layout");
 static_assert(sizeof(freestick_element_info) == 80, "freestick_element_info layout");
 static_assert(offsetof(freestick_event, type) == 24 && offsetof(freestick_event, value) == 44 &&
-              offsetof(freestick_event, lost_count) == 80, "freestick_event field offsets");
+              offsetof(freestick_event, lost_count) == 80 && offsetof(freestick_event, connection) == 84,
+              "freestick_event field offsets");
+static_assert(offsetof(freestick_device_info, connection) == 84 && offsetof(freestick_input_state, input) == 16 &&
+              offsetof(freestick_input_state, element_id) == 28, "field offsets");
 
 namespace
 {
@@ -248,6 +252,145 @@ FS_TEST(c_destroy_all_this_thread_only)
     }).join();
     FS_CHECK(otherThread == 1);
     FS_CHECK(freestick_destroy_all() == 1);
+}
+
+namespace
+{
+    std::vector<freestick_input_state> inputStates(freestick_context * context, uint32_t id)
+    {
+        uint32_t count = 0;
+        freestick_status status = freestick_get_input_states(context, id, NULL, 0, sizeof(freestick_input_state), &count);
+        FS_CHECK(status == FREESTICK_OK || status == FREESTICK_ERROR_BUFFER_TOO_SMALL);
+        std::vector<freestick_input_state> states(count);
+        FS_CHECK(freestick_get_input_states(context, id, states.data(), count, sizeof(freestick_input_state), &count) ==
+                 FREESTICK_OK);
+        return states;
+    }
+
+    const freestick_input_state * stateOf(const std::vector<freestick_input_state> & states, int32_t input)
+    {
+        for (const freestick_input_state & state : states)
+            if (state.input == input)
+                return &state;
+        return NULL;
+    }
+
+    uint32_t connectionOf(freestick_context * context, uint32_t id)
+    {
+        freestick_device_info info;
+        std::memset(&info, 0, sizeof(info));
+        info.struct_size = sizeof(info);
+        if (freestick_get_device_info(context, id, &info) != FREESTICK_OK)
+            return 0;
+        return info.connection;
+    }
+}
+
+FS_TEST(c_connection_numbers)
+{
+    Fixture fixture;
+    const idNumber first = fixture.manager.connect(LogitechVendorID, LogitechGamepadF310, f310);
+    FS_CHECK(connectionOf(fixture.context, first) == 1);
+    fixture.manager.send(first, 0x00090001, 1);
+    fixture.manager.disconnect(first);
+    const idNumber second = fixture.manager.connect(LogitechVendorID, LogitechGamepadF310, f310);
+    FS_CHECK(connectionOf(fixture.context, first) == 0); // gone
+    FS_CHECK(connectionOf(fixture.context, second) == 2);
+    std::vector<freestick_event> events = fixture.read();
+    FS_CHECK(events.size() == 4);
+    FS_CHECK(events[0].type == FREESTICK_EVENT_CONNECTED && events[0].connection == 1);
+    FS_CHECK(events[1].type == FREESTICK_EVENT_BUTTON_DOWN && events[1].connection == 1);
+    FS_CHECK(events[2].type == FREESTICK_EVENT_DISCONNECTED && events[2].connection == 1);
+    FS_CHECK(events[3].type == FREESTICK_EVENT_CONNECTED && events[3].connection == 2);
+    // An older caller's smaller struct still works.
+    freestick_device_info info;
+    std::memset(&info, 0xff, sizeof(info));
+    info.struct_size = 84;
+    FS_CHECK(freestick_get_device_info(fixture.context, second, &info) == FREESTICK_OK);
+    FS_CHECK(info.connection == 0xffffffffu && info.device_id == second);
+}
+
+FS_TEST(c_connection_before_the_context)
+{
+    TestManager manager;
+    manager.init();
+    const idNumber id = manager.connect(LogitechVendorID, LogitechGamepadF310, f310);
+    freestick_context * context = NULL;
+    FS_CHECK(freestick_c::createWithManager(NULL, &manager, &context) == FREESTICK_OK);
+    FS_CHECK(connectionOf(context, id) == 1);
+    std::vector<freestick_input_state> states = inputStates(context, id);
+    FS_CHECK(!states.empty());
+    for (const freestick_input_state & state : states)
+        FS_CHECK(state.sequence == 0); // not reported since this context saw it
+    manager.send(id, 0x00090001, 1);
+    std::vector<freestick_event> events(8);
+    uint32_t count = 0;
+    FS_CHECK(freestick_read_events(context, events.data(), 8, sizeof(freestick_event), &count) == FREESTICK_OK);
+    // The manager announces the controller to the new listener first.
+    FS_CHECK(count == 2 && events[0].type == FREESTICK_EVENT_CONNECTED && events[0].connection == 1);
+    FS_CHECK(events[1].type == FREESTICK_EVENT_BUTTON_DOWN && events[1].connection == 1);
+    freestick_destroy(context);
+}
+
+FS_TEST(c_input_states)
+{
+    Fixture fixture;
+    const idNumber id = fixture.manager.connect(LogitechVendorID, LogitechGamepadF310, f310);
+    std::vector<freestick_input_state> states = inputStates(fixture.context, id);
+    uint32_t inputCount = 0;
+    freestick_get_device_inputs(fixture.context, id, NULL, 0, &inputCount);
+    FS_CHECK(states.size() == inputCount && inputCount > 0);
+    for (size_t index = 1; index < states.size(); ++index)
+        FS_CHECK(states[index - 1].input < states[index].input);
+    FS_CHECK(stateOf(states, FREESTICK_INPUT_A) != NULL && stateOf(states, FREESTICK_INPUT_A)->sequence == 0);
+    fixture.manager.send(id, 0x00090001, 1);
+    fixture.manager.send(id, 0x00010032, 255);
+    fixture.manager.send(id, 0x00090001, 0);
+    std::vector<freestick_event> events = fixture.read();
+    states = inputStates(fixture.context, id);
+    // Each input's state is its last event.
+    int inputEvents = 0;
+    for (size_t index = 0; index < events.size(); ++index)
+    {
+        const freestick_event & event = events[index];
+        if (event.type == FREESTICK_EVENT_CONNECTED)
+            continue;
+        ++inputEvents;
+        bool later = false;
+        for (size_t next = index + 1; next < events.size(); ++next)
+            later = later || events[next].input == event.input;
+        if (later)
+            continue;
+        const freestick_input_state * state = stateOf(states, event.input);
+        FS_CHECK(state != NULL);
+        FS_CHECK(state->sequence == event.sequence && state->observed_ns == event.observed_ns);
+        FS_CHECK(state->action == event.action && state->value == event.value && state->element_id == event.element_id);
+    }
+    FS_CHECK(inputEvents >= 2);
+    FS_CHECK(stateOf(states, FREESTICK_INPUT_A)->action == FREESTICK_ACTION_RELEASED);
+    // Buffer too small: the count needed is still returned.
+    freestick_input_state one;
+    uint32_t count = 0;
+    FS_CHECK(freestick_get_input_states(fixture.context, id, &one, 1, sizeof(one), &count) ==
+             FREESTICK_ERROR_BUFFER_TOO_SMALL);
+    FS_CHECK(count == states.size() && one.input == states[0].input);
+    FS_CHECK(freestick_get_input_states(fixture.context, id, &one, 1, sizeof(one) - 1, &count) ==
+             FREESTICK_ERROR_INVALID_ARGUMENT);
+    FS_CHECK(freestick_get_input_states(fixture.context, 999, &one, 1, sizeof(one), &count) == FREESTICK_ERROR_NOT_FOUND);
+}
+
+FS_TEST(c_input_states_after_overflow)
+{
+    Fixture fixture(2);
+    const idNumber id = fixture.manager.connect(LogitechVendorID, LogitechGamepadF310, f310);
+    fixture.manager.send(id, 0x00090001, 1);
+    fixture.manager.send(id, 0x00090001, 0);
+    fixture.manager.send(id, 0x00090001, 1); // lost
+    std::vector<freestick_event> events = fixture.read();
+    FS_CHECK(events.size() == 3 && events[2].type == FREESTICK_EVENT_OVERFLOW && events[2].lost_count == 2);
+    const std::vector<freestick_input_state> states = inputStates(fixture.context, id);
+    const freestick_input_state * a = stateOf(states, FREESTICK_INPUT_A);
+    FS_CHECK(a != NULL && a->action == FREESTICK_ACTION_PRESSED && a->sequence == events[2].sequence);
 }
 
 FS_TEST(c_unknown_input_and_source_time)

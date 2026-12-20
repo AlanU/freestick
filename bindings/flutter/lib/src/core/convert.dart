@@ -34,6 +34,7 @@ ControllerEvent? eventFromFields({
   required int sourceClock,
   required int sourceResolutionNs,
   required int lostCount,
+  int connection = 0,
 }) {
   final time = sourceTime == 0
       ? null
@@ -45,9 +46,11 @@ ControllerEvent? eventFromFields({
         );
   switch (type) {
     case eventConnected:
-      return ControllerConnected(sequence: sequence, deviceId: deviceId, observedNanoseconds: observedNs);
+      return ControllerConnected(
+          sequence: sequence, deviceId: deviceId, observedNanoseconds: observedNs, connection: connection);
     case eventDisconnected:
-      return ControllerDisconnected(sequence: sequence, deviceId: deviceId, observedNanoseconds: observedNs);
+      return ControllerDisconnected(
+          sequence: sequence, deviceId: deviceId, observedNanoseconds: observedNs, connection: connection);
     case eventButtonDown:
     case eventButtonUp:
     case eventMove:
@@ -56,6 +59,7 @@ ControllerEvent? eventFromFields({
         sequence: sequence,
         deviceId: deviceId,
         observedNanoseconds: observedNs,
+        connection: connection,
         input: ControllerInput.fromCode(input),
         action: InputAction.fromCode(action),
         value: value,
@@ -69,6 +73,7 @@ ControllerEvent? eventFromFields({
         sequence: sequence,
         deviceId: deviceId,
         observedNanoseconds: observedNs,
+        connection: connection,
         elementId: elementId,
         value: rawValue,
         minimum: rawMinimum,
@@ -85,3 +90,21 @@ ControllerEvent? eventFromFields({
 
 List<ControllerInput> inputsFromCodes(Iterable<int> codes) =>
     [for (final code in codes) ControllerInput.fromCode(code)];
+
+/// The fields of a freestick_input_state.
+InputState inputStateFromFields({
+  required int sequence,
+  required int observedNs,
+  required int input,
+  required int action,
+  required double value,
+  required int elementId,
+}) =>
+    InputState(
+      input: ControllerInput.fromCode(input),
+      action: InputAction.fromCode(action),
+      value: value,
+      elementId: elementId,
+      sequence: sequence,
+      observedNanoseconds: observedNs,
+    );

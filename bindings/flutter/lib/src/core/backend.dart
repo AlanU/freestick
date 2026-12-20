@@ -16,6 +16,9 @@ abstract interface class FreeStickBackend {
   List<int> deviceIds();
   ControllerInfo? controller(int id);
   List<ElementInfo> elements(int id);
+
+  /// Empty when the controller is not connected.
+  List<InputState> inputStates(int id);
   void addButtonMapping(int vendorId, int productId, int elementId, ControllerInput input);
   void addRangeMapping(int vendorId, int productId, int elementId, int minimum, int maximum,
       ControllerInput input, InputAction action);

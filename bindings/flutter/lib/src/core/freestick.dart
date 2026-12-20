@@ -94,6 +94,15 @@ class FreeStick {
   /// The controller's elements, by ID; empty when it is not connected.
   List<ElementInfo> elements(int id) => _live.elements(id);
 
+  /// The current state of each named input of a connected controller,
+  /// ordered by input code: the inputs [ControllerInfo.inputs] lists and any
+  /// other mapped input that has reported. Unmapped elements are not
+  /// included. The states include events not read yet and events lost to
+  /// an overflow, so after [EventsLost] read them again and skip queued
+  /// events whose sequence is not later than the input's
+  /// [InputState.sequence]. Empty when the controller is not connected.
+  List<InputState> inputStates(int id) => _live.inputStates(id);
+
   /// Maps a two-state element (a button) of every controller with this
   /// vendor and product ID, replacing its current mapping. Applies to
   /// backends that use FreeStick's mapping tables (IOHID, WebHID,

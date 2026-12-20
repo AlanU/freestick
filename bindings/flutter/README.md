@@ -10,7 +10,8 @@ about the controller and where that information comes from.
 
 ## Features
 
-- Controller discovery, connection and disconnection events.
+- Controller discovery, connection and disconnection events, with a
+  connection number that is never reused.
 - Identification: the controller API in use, vendor and product ID, names,
   and the source of each value (the device, the platform, a mapping, or a
   stand-in where the platform gives none).
@@ -18,6 +19,8 @@ about the controller and where that information comes from.
   usage, the named inputs mapped to it, rumble support.
 - Input events with named inputs and normalized values, and optional raw
   element values before mapping.
+- The current state of every named input (`inputStates`), also after events
+  were lost.
 - Mappings by vendor and product ID for controllers FreeStick does not know.
 - Rumble, with separate weak and strong motors where the platform allows it.
 

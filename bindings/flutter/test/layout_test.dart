@@ -13,7 +13,8 @@ void main() {
   test('struct sizes match the C API', () {
     expect(sizeOf<FreestickOptions>(), 16);
     expect(sizeOf<FreestickEvent>(), 88);
-    expect(sizeOf<FreestickDeviceInfo>(), 84);
+    expect(sizeOf<FreestickDeviceInfo>(), 88);
     expect(sizeOf<FreestickElementInfo>(), 80);
+    expect(sizeOf<FreestickInputState>(), 32);
   });
 }
