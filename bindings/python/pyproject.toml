@@ -1,0 +1,55 @@
+[build-system]
+requires = ["scikit-build-core>=0.11"]
+build-backend = "scikit_build_core.build"
+
+[project]
+name = "freestick"
+version = "0.1.0"
+description = "Game controllers and joysticks for Python: named inputs, raw values, capabilities and rumble, through the FreeStick C++ library."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "Zlib"
+license-files = ["LICENSE"]
+authors = [{ name = "Alan Uthoff" }]
+keywords = ["gamepad", "joystick", "game controller", "hid", "input"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Operating System :: MacOS",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: C++",
+    "Programming Language :: Python :: 3",
+    "Topic :: Games/Entertainment",
+    "Topic :: System :: Hardware",
+    "Typing :: Typed",
+]
+
+[project.urls]
+Homepage = "https://github.com/AlanU/freestick"
+Changelog = "https://github.com/AlanU/freestick/blob/master/bindings/python/CHANGELOG.md"
+Issues = "https://github.com/AlanU/freestick/issues"
+
+[tool.scikit-build]
+minimum-version = "build-system.requires"
+# ctypes, not an extension module: one wheel per platform for every Python.
+wheel.py-api = "py3"
+wheel.packages = ["src/freestick"]
+wheel.install-dir = "freestick"
+build.targets = ["FreeStickCShared"]
+# Ignored by git, assembled by tool/prepare_package.py.
+sdist.include = ["/native", "/LICENSE"]
+sdist.exclude = ["/tool", "/.gitignore"]
+
+[tool.cibuildwheel]
+# Any one version: the wheels do not depend on it.
+build = "cp312-*"
+skip = "*-musllinux_*"
+test-command = "python -m unittest discover -s {package}/tests -v"
+
+[tool.cibuildwheel.macos]
+archs = ["universal2"]
+environment = { MACOSX_DEPLOYMENT_TARGET = "12.0" }
+
+[tool.cibuildwheel.linux]
+# x86-64 or ARM64, by the computer that builds.
+archs = ["native"]

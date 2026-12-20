@@ -1,0 +1,11 @@
+# Assembled by tool/prepare_package.py from the FreeStick repository.
+/native/
+/LICENSE
+
+# Python and build output.
+__pycache__/
+*.egg-info/
+/build/
+/dist/
+/wheelhouse/
+.venv/
