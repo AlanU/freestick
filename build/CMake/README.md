@@ -101,8 +101,20 @@ The smoke test initializes the platform manager, updates once, and exits without
 opening the Mac HUD. It checks startup/linkage, not physical controller behavior.
 The normal Mac harness runs an AppKit event loop; use its Quit menu to exit.
 On Windows/Linux, enter `q` then Return to exit (EOF also exits).
-**Linux currently uses FreeStick's existing NULL backend; it has no hardware
-controller support.** Adding a Linux backend is separate from this build migration.
+**Linux (alpha) reads HID game controllers through hidraw** (`/dev/hidrawN`):
+the report descriptor from sysfs, parsed by FreeStick, and input reports read
+without blocking in `update()`, so call `update()` regularly. Only devices whose
+top-level collection is a Joystick, Gamepad or Multi-axis Controller are opened.
+hidraw nodes belong to root by default; give the logged-in user access with a
+udev rule per controller, then replug it:
+
+```
+# /etc/udev/rules.d/70-freestick.rules
+KERNEL=="hidraw*", ATTRS{idVendor}=="046d", ATTRS{idProduct}=="c216", MODE="0660", TAG+="uaccess"
+```
+
+A controller that cannot be opened is logged (with `TURN_ON_LOGGING`) and
+counted by `FSLinuxHIDJoystickDeviceManager::deniedCount()`. No rumble yet.
 
 For a universal macOS library/executable, add
 `-DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"` when configuring a fresh binary directory.

@@ -89,6 +89,10 @@ namespace freestick {
     #include "USB/platform/Web/FSWebGamepadJoystickDeviceManager.h"
     #include "USB/platform/Web/FSWebJoystickDeviceManager.h"
     typedef freestick::FSWebJoystickDeviceManager FreeStickDeviceManager;
+#elif defined(__linux__)
+    // Linux: HID game controllers through hidraw
+    #include "USB/platform/Linux/FSLinuxHIDJoystickDeviceManager.h"
+    typedef freestick::FSLinuxHIDJoystickDeviceManager FreeStickDeviceManager;
 #else
     #include "USB/platform/NULL/FSUSBNullJoystickDeviceManager.h"
     typedef freestick::FSUSBNullJoystickDeviceManager FreeStickDeviceManager;

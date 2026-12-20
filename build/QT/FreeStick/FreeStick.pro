@@ -87,6 +87,11 @@ unix:!symbian:!android {
     INSTALLS += target
 }
 
+linux:!android {
+    SOURCES += $$files(../../../src/USB/platform/Linux/*.cpp)
+    HEADERS += $$files(../../../inc/USB/platform/Linux/*.h)
+}
+
 android {
     target.path = /libs/armeabi-v7a
     INSTALLS += target

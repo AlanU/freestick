@@ -38,7 +38,7 @@ wheels and the Godot addon include libraries built from them.
 | Windows | XInput and DirectInput | Builds; not yet tested with controllers | x64, x86, ARM64; not yet tested with controllers | x64, x86, ARM64; not yet tested with controllers | x64, ARM64; not yet tested with controllers |
 | Web | WebHID and the Gamepad API (browser module) | Yes | No | No | No |
 | tvOS | GameController | No | No | No | No |
-| Linux | No controller input yet (the NULL backend) | No | x64, ARM64: loads, finds no controllers | x64, ARM64: loads, finds no controllers | x64, ARM64: loads, finds no controllers |
+| Linux | hidraw (alpha; needs a udev rule for `/dev/hidraw*`) | No | x64, ARM64: not yet tested with the hidraw backend | x64, ARM64: not yet tested with the hidraw backend | x64, ARM64: not yet tested with the hidraw backend |
 
 On Linux the .NET package, the Python wheels and the Godot addon build, load
 and run, so a program can ship for Linux now, but they find no controllers
