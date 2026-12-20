@@ -1,8 +1,11 @@
 name: FreeStick release packages
 
-# Pull requests and pushes to master build every package as a check. A GitHub
-# release is made only by a manual run on master with "Create a GitHub
-# release" ticked; it is tagged v<version> from inc/freestick.h.
+# Pull requests and pushes to master build every package as a check, unless
+# they change only the Flutter package (bindings/flutter, checked by
+# bindings.yml). A manual run always builds every package. A GitHub release is
+# made only by a manual run on master with "Create a GitHub release" ticked;
+# it is tagged v<version> from inc/freestick.h. "Release packages result"
+# always reports, also when the packages were skipped: require that check.
 on:
   workflow_dispatch:
     inputs:
@@ -21,8 +24,45 @@ env:
   EMSDK_VERSION: 7.0.5
 
 jobs:
+  changes:
+    name: Changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      native: ${{ steps.detect.outputs.native }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Detect what changed
+        id: detect
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          # When unsure (a manual run, a new branch, history missing), build everything.
+          native=true
+          base="${PR_BASE:-$PUSH_BEFORE}"
+          if [ "$EVENT" != workflow_dispatch ] && [ -n "$base" ] && [ "$base" != 0000000000000000000000000000000000000000 ] \
+             && files="$(git diff --name-only "$base" "$GITHUB_SHA")" && [ -n "$files" ]; then
+            native=false
+            while IFS= read -r file; do
+              case "$file" in
+                bindings/flutter/*|.github/workflows/bindings.yml) ;;
+                *) native=true ;;
+              esac
+            done <<< "$files"
+          fi
+          echo "native=$native" >> "$GITHUB_OUTPUT"
+          echo "Build the packages: $native"
+
   package:
     name: ${{ matrix.package }}
+    needs: changes
+    if: needs.changes.outputs.native == 'true'
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     strategy:
@@ -84,6 +124,22 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 30
+
+  result:
+    name: Release packages result
+    needs: [changes, package]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check the package jobs
+        shell: bash
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          PACKAGES: ${{ needs.package.result }}
+        run: |
+          echo "changes: $CHANGES, packages: $PACKAGES"
+          [ "$CHANGES" = success ] && { [ "$PACKAGES" = success ] || [ "$PACKAGES" = skipped ]; }
 
   release:
     name: GitHub release

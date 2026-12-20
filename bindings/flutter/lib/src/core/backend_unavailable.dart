@@ -1,0 +1,7 @@
+// Copyright (C) 2026 Alan Uthoff. zlib License (see LICENSE).
+
+import 'backend.dart';
+import 'models.dart';
+
+Future<FreeStickBackend> createFreeStickBackend({required int eventCapacity, required bool rawInput}) =>
+    Future.error(const FreeStickException(FreeStickException.unavailable, 'FreeStick is not available on this platform'));

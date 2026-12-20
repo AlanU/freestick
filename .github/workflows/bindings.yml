@@ -1,0 +1,234 @@
+name: FreeStick bindings
+
+# Tests the C API (bindings/c) and FreeStick for Flutter (bindings/flutter).
+# Pull requests and pushes run the jobs for what changed: a change to the core,
+# the C API or the build runs everything; a change to the Flutter package only
+# runs the Flutter jobs. A manual run runs everything. Nothing is published:
+# the Flutter job only checks the package with "flutter pub publish --dry-run".
+# "Bindings result" always reports, also when jobs were skipped: require that
+# check.
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+env:
+  FLUTTER_VERSION: 3.50.1
+  EMSDK_VERSION: 7.0.5
+
+jobs:
+  changes:
+    name: Changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      c: ${{ steps.detect.outputs.c }}
+      flutter: ${{ steps.detect.outputs.flutter }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Detect what changed
+        id: detect
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          # When unsure (a manual run, a new branch, history missing), run everything.
+          c=true
+          flutter=true
+          base="${PR_BASE:-$PUSH_BEFORE}"
+          if [ "$EVENT" != workflow_dispatch ] && [ -n "$base" ] && [ "$base" != 0000000000000000000000000000000000000000 ] \
+             && files="$(git diff --name-only "$base" "$GITHUB_SHA")" && [ -n "$files" ]; then
+            c=false
+            flutter=false
+            while IFS= read -r file; do
+              case "$file" in
+                bindings/flutter/*) flutter=true ;;
+                # The Flutter package bundles these.
+                inc/*|src/*|bindings/c/*|build/CMake/CMakeLists.txt|LICENSE) c=true; flutter=true ;;
+                tests/*|examples/*|build/CMake/*) c=true ;;
+                # Documentation and other workflows.
+                *.md|*.txt|doc/*|Doxyfile|Jenkinsfile|.github/workflows/docs.yml|.github/workflows/cmake-packages.yml) ;;
+                # Anything else, this workflow included: run everything.
+                *) c=true; flutter=true ;;
+              esac
+            done <<< "$files"
+          fi
+          echo "c=$c" >> "$GITHUB_OUTPUT"
+          echo "flutter=$flutter" >> "$GITHUB_OUTPUT"
+          echo "C API: $c, Flutter: $flutter"
+
+  c-api:
+    name: C API (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.c == 'true'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-2022]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build and test
+        shell: bash
+        run: |
+          cmake -S build/CMake -B build/CMake/out/ci -DCMAKE_BUILD_TYPE=Release -DFREESTICK_BUILD_TESTS=ON
+          cmake --build build/CMake/out/ci --config Release --parallel 4
+          ctest --test-dir build/CMake/out/ci -C Release --output-on-failure
+
+  flutter:
+    name: Flutter package
+    needs: changes
+    if: needs.changes.outputs.flutter == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install Flutter and Emscripten
+        shell: bash
+        run: |
+          git clone --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+          git clone --depth 1 https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
+          "$RUNNER_TEMP/emsdk/emsdk" install "$EMSDK_VERSION"
+          "$RUNNER_TEMP/emsdk/emsdk" activate "$EMSDK_VERSION"
+      - name: Assemble the package
+        shell: bash
+        run: python3 bindings/flutter/tool/prepare_package.py --web --emsdk "$RUNNER_TEMP/emsdk"
+      - name: Build the C API test library
+        shell: bash
+        run: |
+          cmake -S build/CMake -B build/CMake/out/ci -DCMAKE_BUILD_TYPE=Release -DFREESTICK_BUILD_TESTS=ON
+          cmake --build build/CMake/out/ci --target FreeStickCTestHooks --parallel 4
+      - name: Analyze and test the package
+        shell: bash
+        working-directory: bindings/flutter
+        run: |
+          flutter pub get
+          flutter analyze
+          FREESTICK_C_TEST_LIBRARY="$GITHUB_WORKSPACE/build/CMake/out/ci/bindings-c/libfreestick_c_test_hooks.so" flutter test
+      - name: Analyze, test and build the example for the web
+        shell: bash
+        working-directory: bindings/flutter/example
+        run: |
+          flutter pub get
+          flutter analyze
+          flutter test
+          flutter build web
+          flutter build web --wasm --output build/web-wasm
+      - name: Check the package outside the repository
+        shell: bash
+        run: |
+          python3 bindings/flutter/tool/prepare_package.py --out "$RUNNER_TEMP/freestick"
+          cd "$RUNNER_TEMP/freestick"
+          flutter pub get
+          flutter analyze
+          flutter test
+          flutter pub publish --dry-run
+
+  flutter-android:
+    name: Flutter example (Android)
+    needs: changes
+    if: needs.changes.outputs.flutter == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Flutter
+        shell: bash
+        run: |
+          git clone --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - name: Build the example
+        shell: bash
+        run: |
+          python3 bindings/flutter/tool/prepare_package.py
+          cd bindings/flutter/example
+          flutter build apk --debug
+
+  flutter-apple:
+    name: Flutter example (macOS and iOS)
+    needs: changes
+    if: needs.changes.outputs.flutter == 'true'
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install Flutter
+        shell: bash
+        run: |
+          git clone --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - name: Build the example and run its integration test on macOS
+        shell: bash
+        run: |
+          python3 bindings/flutter/tool/prepare_package.py
+          cd bindings/flutter/example
+          flutter build ios --debug --no-codesign
+          flutter build macos --debug
+          flutter test integration_test -d macos
+
+  flutter-windows:
+    name: Flutter example (Windows, not yet verified)
+    needs: changes
+    if: needs.changes.outputs.flutter == 'true'
+    runs-on: windows-2022
+    timeout-minutes: 45
+    # The Windows build files have not been verified yet; a failure here is
+    # reported but does not fail the workflow.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install Flutter
+        shell: bash
+        run: |
+          git clone --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - name: Build the example
+        shell: bash
+        run: |
+          python bindings/flutter/tool/prepare_package.py
+          cd bindings/flutter/example
+          flutter build windows --debug
+
+  result:
+    name: Bindings result
+    needs: [changes, c-api, flutter, flutter-android, flutter-apple, flutter-windows]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check the binding jobs
+        shell: bash
+        env:
+          RESULTS: >-
+            ${{ needs.changes.result }} ${{ needs.c-api.result }} ${{ needs.flutter.result }}
+            ${{ needs.flutter-android.result }} ${{ needs.flutter-apple.result }}
+        run: |
+          echo "results: $RESULTS"
+          for result in $RESULTS; do
+            case "$result" in success|skipped) ;; *) exit 1 ;; esac
+          done

@@ -1,0 +1,16 @@
+# Used instead of .gitignore when publishing: the files assembled by
+# tool/prepare_package.py (native/, the sources in
+# darwin/freestick/Sources/freestick, web/ and LICENSE) are published; the
+# tool that assembles them needs the FreeStick repository.
+tool/
+.dart_tool/
+build/
+pubspec.lock
+.flutter-plugins
+.flutter-plugins-dependencies
+android/.gradle/
+android/.cxx/
+android/local.properties
+example/build/
+example/.dart_tool/
+example/pubspec.lock

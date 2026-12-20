@@ -6,6 +6,10 @@ Features:
   Mapping providers for controllers without a mapping, and the source of each controller's mapping (IFSMappingProvider, getMappingSource)
   Static extensions (IFSExtension) and an example extension
   Controller-free tests, run with CTest
+  C API (bindings/c): static and shared libraries, a browser module, and the C API in the release packages
+  FreeStick for Flutter (bindings/flutter): the freestick package, a preview
+Fixes:
+  A listener that stopped listening and listened again before the next event (or a new listener at the same address) no longer loses its events
 
 1.0.0
 Features:

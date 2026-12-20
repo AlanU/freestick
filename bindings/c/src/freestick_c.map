@@ -1,0 +1,4 @@
+{
+  global: freestick_*;
+  local: *;
+};

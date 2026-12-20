@@ -18,6 +18,10 @@ endif()
 option(FREESTICK_BUILD_HARNESS "Build the desktop command-line harness" ${_harness_default})
 option(FREESTICK_BUILD_TESTS "Build the controller-free tests (run with ctest)" ${_harness_default})
 option(FREESTICK_BUILD_EXAMPLES "Build the desktop examples" ${_harness_default})
+option(FREESTICK_BUILD_C_API "Build the C API (bindings/c): FreeStick::C and FreeStick::CShared" ON)
+# The C API's own version (bindings/c/include/freestick_c.h), independent of FreeStick's.
+set(FREESTICK_C_VERSION_MAJOR 1)
+set(FREESTICK_C_VERSION 1.0.0)
 if(FREESTICK_BUILD_TESTS)
     enable_testing()
 endif()
@@ -138,6 +142,10 @@ if(FREESTICK_BUILD_HARNESS)
     endif()
 endif()
 
+if(FREESTICK_BUILD_C_API)
+    add_subdirectory("${FREESTICK_ROOT}/bindings/c" bindings-c)
+endif()
+
 if(FREESTICK_BUILD_EXAMPLES OR FREESTICK_BUILD_TESTS)
     add_library(FreeStickExampleExtension STATIC "${FREESTICK_ROOT}/examples/extension/FSInputSummaryExtension.cpp")
     target_include_directories(FreeStickExampleExtension PUBLIC "${FREESTICK_ROOT}/examples/extension")
@@ -162,13 +170,14 @@ if(FREESTICK_BUILD_TESTS)
         "${_tests_dir}/FSCapabilityTests.cpp"
         "${_tests_dir}/FSExampleExtensionTests.cpp"
         "${_tests_dir}/FSExtensionTests.cpp"
+        "${_tests_dir}/FSListenerTests.cpp"
         "${_tests_dir}/FSMappingProviderTests.cpp"
         "${_tests_dir}/FSMappingTests.cpp"
         "${_tests_dir}/FSRawInputTests.cpp"
     )
     target_link_libraries(FreeStickTests PRIVATE FreeStickExampleExtension)
     # One CTest test per group of tests (the test name prefix).
-    foreach(_group capabilities example extension mapping provider raw)
+    foreach(_group capabilities example extension listener mapping provider raw)
         add_test(NAME FreeStick.${_group} COMMAND FreeStickTests ${_group}_)
     endforeach()
 endif()

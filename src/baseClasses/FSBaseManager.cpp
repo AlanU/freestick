@@ -194,7 +194,10 @@ void FSBaseManager::RemoveListenerForEventType(FreeStickEventType eventType,IFSJ
     joystickDeviceListenersItr itr = rangeOfListeners.first;
     while(itr != rangeOfListeners.second )
     {
-        if(itr->second.first == (&listener))
+        /* Altered (2026-12): only entries UnListen marked inactive. A listener
+           that listens again (or a new one at the same address) before this
+           deferred clean-up keeps its new entry. */
+        if(itr->second.first == (&listener) && !itr->second.second)
         {
             joystickDeviceListenersItr toErase = itr;
             ++itr;

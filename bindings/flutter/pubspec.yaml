@@ -1,0 +1,51 @@
+name: freestick
+description: >-
+  FreeStick for Flutter: game controllers and joysticks on Android, iOS,
+  macOS, Windows and the web, through the FreeStick C++ library.
+version: 0.1.0
+homepage: https://github.com/AlanU/freestick
+repository: https://github.com/AlanU/freestick/tree/master/bindings/flutter
+issue_tracker: https://github.com/AlanU/freestick/issues
+topics: [gamepad, joystick, controller, input, ffi]
+
+environment:
+  sdk: ^3.14.0
+  flutter: ">=3.50.0"
+
+dependencies:
+  ffi: ^2.1.0
+  flutter:
+    sdk: flutter
+  flutter_web_plugins:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_lints: ^6.0.0
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        ffiPlugin: true
+        package: org.freestick.flutter
+        pluginClass: FreeStickPlugin
+        dartPluginClass: FreeStickAndroidHost
+        dartFileName: src/flutter/android_host.dart
+      ios:
+        ffiPlugin: true
+        sharedDarwinSource: true
+      macos:
+        ffiPlugin: true
+        sharedDarwinSource: true
+      windows:
+        ffiPlugin: true
+      web:
+        pluginClass: FreeStickWebPlugin
+        fileName: src/flutter/web_plugin.dart
+  assets:
+    # The FreeStick browser module (bindings/c built with Emscripten; copied
+    # here by tool/prepare_package.py).
+    - path: web/
+      platforms: [web]

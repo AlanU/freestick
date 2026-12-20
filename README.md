@@ -175,6 +175,10 @@ Every device manager implements `IFSDeviceManager` (`Interfaces/IFSDeviceManager
 
 A manager belongs to the thread that calls `init()` and `update()`; every call and callback happens on that thread, and FreeStick takes no locks. With no extensions, providers or raw input listeners, FreeStick behaves exactly as before. [examples/extension](examples/extension) is a small extension that prints each controller's capabilities and counts its input.
 
+## C API and Flutter
+
+[bindings/c](bindings/c) is a C interface to FreeStick for C programs and for languages that call C (FFI, P/Invoke, WebAssembly); FreeStick's CMake build and release packages include it. [bindings/flutter](bindings/flutter) is FreeStick for Flutter, the `freestick` package, built on the C API. [bindings/README.md](bindings/README.md) lists the bindings, their versions and which FreeStick version each works with.
+
 ## Web backend
 
 The web backend reads controllers two ways and lists each controller once where it can:

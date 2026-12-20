@@ -73,6 +73,11 @@ independently of FreeStick's logging. The library keeps its default disabled
 EELog configuration; the harness does not enable library diagnostics. This also
 applies to Release builds and the existing qmake harness project.
 
+The C API (`bindings/c`, option `FREESTICK_BUILD_C_API`, on by default) adds
+the targets `FreeStick::C` (static), `FreeStick::CShared` (shared) and, with
+Emscripten, `FreeStickCWeb` (the browser module `freestick_c.js` and
+`freestick_c.wasm`). See [bindings/c/README.md](../../bindings/c/README.md).
+
 Desktop builds also build the controller-free tests (`FREESTICK_BUILD_TESTS`)
 and the examples (`FREESTICK_BUILD_EXAMPLES`), both on by default when this
 directory is the top-level project and off for Android, iOS, tvOS and the web.

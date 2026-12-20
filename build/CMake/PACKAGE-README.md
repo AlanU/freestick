@@ -24,6 +24,27 @@ configuration. Use a compatible C++ toolchain and runtime for your application.
 | apple-xcframework | `FreeStick.xcframework` with macOS, iOS, iOS simulator, tvOS and tvOS simulator static libraries and their headers. Add it to an Xcode target and link the frameworks listed for each platform above; Xcode adds the headers to the search path. |
 | web-wasm | Static WebAssembly library, Emscripten 7.0.5. Link with `em++` and add both browser glue files: `--post-js web/freestick_webhid.js --post-js web/freestick_gamepad.js`. The module must be single-threaded and export `HEAPU8` and `HEAP32` (`-sEXPORTED_RUNTIME_METHODS=HEAPU8,HEAP32`); add `-sALLOW_MEMORY_GROWTH` if memory may grow. Use a compatible Emscripten version. Details: the web section of FREESTICK-README.md and `build/CMake/README.md` in the FreeStick repository. |
 
+## C API
+
+Every package also contains FreeStick's C API (`bindings/c` in the
+repository): the header `bindings/c/include/freestick_c.h` and the static
+library `freestick_c_static` (`lib/libfreestick_c_static.a`, or
+`lib/freestick_c_static.lib` on Windows), which is linked together with the
+FreeStick library above; define `FREESTICK_C_STATIC` when you use it. Where the
+platform uses shared libraries, the C API also comes as one that contains
+FreeStick and exports only the `freestick_*` functions:
+
+| Package | C API shared library |
+| --- | --- |
+| macos-universal | `lib/libfreestick_c.1.dylib` |
+| linux-x64 | `lib/libfreestick_c.so.1` |
+| windows-* | `bin/freestick_c.dll` and its import library `lib/freestick_c.lib` |
+| android-* | `lib/libfreestick_c.so` (it uses `libFreeStick.so` and `libc++_shared.so`) |
+| web-wasm | `web/freestick_c.js` and `web/freestick_c.wasm`: a browser module that exports the C API, with the browser glue built in |
+| apple-xcframework | `FreeStickC.xcframework`: the static C API library for each slice, linked together with `FreeStick.xcframework` |
+
+The iOS and tvOS packages have the static library only.
+
 Device and simulator libraries are separate, not interchangeable; the
 apple-xcframework package combines them. Libraries are unsigned; the consuming app handles signing.
 Android packages include the NDK notice for the bundled C++ runtime.

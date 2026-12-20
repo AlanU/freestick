@@ -1,0 +1,55 @@
+// FreeStick for Flutter: Android build. The C++ sources are in ../native
+// (assembled by tool/prepare_package.py from the FreeStick repository).
+group = "org.freestick.flutter"
+version = "0.1.0"
+
+buildscript {
+    repositories {
+        google()
+        mavenCentral()
+    }
+
+    dependencies {
+        classpath("com.android.tools.build:gradle:9.3.1")
+    }
+}
+
+rootProject.allprojects {
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+
+apply plugin: "com.android.library"
+
+android {
+    namespace = "org.freestick.flutter"
+
+    compileSdk = 36
+
+    ndkVersion = android.ndkVersion
+
+    externalNativeBuild {
+        cmake {
+            path = "../src/CMakeLists.txt"
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    sourceSets {
+        main {
+            // FreeStick's Android input manager (org.freestick), from the bundled sources.
+            java.srcDirs += "../native/src/USB/platform/Android/java/src"
+        }
+    }
+
+    defaultConfig {
+        minSdk = 24
+        consumerProguardFiles("consumer-rules.pro")
+    }
+}

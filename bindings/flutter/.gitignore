@@ -1,0 +1,16 @@
+# Assembled by tool/prepare_package.py from the FreeStick repository.
+/native/
+/darwin/freestick/Sources/freestick/*
+!/darwin/freestick/Sources/freestick/include/
+/web/
+/LICENSE
+
+# Flutter and Dart.
+.dart_tool/
+build/
+pubspec.lock
+.flutter-plugins
+.flutter-plugins-dependencies
+android/.gradle/
+android/.cxx/
+android/local.properties

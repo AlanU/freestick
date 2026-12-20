@@ -49,7 +49,8 @@ def host_runs(package):
 
 
 def build_library(package, source, cmake):
-    """Configure and build one package; returns (library, CMake options, extra files)."""
+    """Configure and build one package; returns (library, CMake options, extra
+    files). The extra files include the C API's libraries (c_api_files)."""
     build = source / "out" / ("package-" + package)
     libdir = build / "lib"
     desktop = package.startswith(("macos-", "windows-", "linux-"))
@@ -101,7 +102,7 @@ def build_library(package, source, cmake):
     run(*configure)
     build_args = [cmake, "--build", build, "--config", "Release", "--parallel", "4"]
     if web:
-        build_args += ["--target", "FreeStick"]
+        build_args += ["--target", "FreeStick", "FreeStickC", "FreeStickCWeb"]
     if package in APPLE_MOBILE:
         build_args += ["--", "CODE_SIGNING_ALLOWED=NO"]
     run(*build_args)
@@ -116,7 +117,42 @@ def build_library(package, source, cmake):
                         "libFreeStick.so" if android else "libFreeStick.a")
     if not library.is_file():
         raise RuntimeError("Expected library missing: " + str(library))
+    extra.update(c_api_files(package, build, libdir))
     return library, options, extra
+
+
+def c_api_files(package, build, libdir):
+    """The C API (bindings/c) files of a package: {destination: built file}."""
+    windows = package.startswith("windows-")
+    files = {}
+    static = "freestick_c_static.lib" if windows else "libfreestick_c_static.a"
+    files["lib/" + static] = libdir / static
+    if windows:
+        # The DLL and its import library.
+        files["bin/freestick_c.dll"] = build / "bin" / "freestick_c.dll"
+        files["lib/freestick_c.lib"] = libdir / "freestick_c.lib"
+    elif package == "web-wasm":
+        # The browser module: the C API with FreeStick's browser backends.
+        for name in ("freestick_c.js", "freestick_c.wasm"):
+            files["web/" + name] = build / "bin" / name
+    elif package.startswith("android-"):
+        files["lib/libfreestick_c.so"] = libdir / "libfreestick_c.so"
+    elif package == "macos-universal":
+        files["lib/libfreestick_c.1.dylib"] = libdir / "libfreestick_c.1.dylib"
+    elif package == "linux-x64":
+        files["lib/libfreestick_c.so.1"] = libdir / "libfreestick_c.so.1"
+    # iOS and tvOS: the static library only.
+    for destination, path in files.items():
+        if not path.is_file():
+            raise RuntimeError("Expected C API file missing: " + str(path))
+    return files
+
+
+def copy_c_headers(root, destination):
+    """The C API header, at bindings/c/include/ as in the repository."""
+    target = destination / "bindings/c/include"
+    target.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(root / "bindings/c/include/freestick_c.h", target / "freestick_c.h")
 
 
 def copy_headers(root, destination, xcframework=False):
@@ -137,9 +173,10 @@ def copy_headers(root, destination, xcframework=False):
 
 
 def make_xcframework(root, source, cmake, stage):
-    libraries = {}
+    libraries, c_libraries = {}, {}
     for package in XCFRAMEWORK_SLICES:
-        libraries[package], _, _ = build_library(package, source, cmake)
+        libraries[package], _, extra = build_library(package, source, cmake)
+        c_libraries[package] = extra["lib/libfreestick_c_static.a"]
     headers = source / "out" / "package-apple-xcframework" / "Headers"
     shutil.rmtree(headers, ignore_errors=True)
     copy_headers(root, headers, xcframework=True)
@@ -148,6 +185,15 @@ def make_xcframework(root, source, cmake, stage):
     for package in XCFRAMEWORK_SLICES:
         arguments += ["-library", libraries[package], "-headers", headers]
     run(*arguments, "-output", framework)
+    # The C API, linked with FreeStick.xcframework.
+    c_headers = source / "out" / "package-apple-xcframework" / "CHeaders"
+    shutil.rmtree(c_headers, ignore_errors=True)
+    c_headers.mkdir(parents=True)
+    shutil.copy2(root / "bindings/c/include/freestick_c.h", c_headers / "freestick_c.h")
+    arguments = ["xcodebuild", "-create-xcframework"]
+    for package in XCFRAMEWORK_SLICES:
+        arguments += ["-library", c_libraries[package], "-headers", c_headers]
+    run(*arguments, "-output", stage / "FreeStickC.xcframework")
     return [f"-library {package}" for package in XCFRAMEWORK_SLICES]
 
 
@@ -179,12 +225,14 @@ def main():
             (stage / "lib").mkdir()
             shutil.copy2(library, stage / "lib" / library.name)
             copy_headers(root, stage)
+            copy_c_headers(root, stage)
             for destination, path in extra.items():
+                (stage / destination).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(path, stage / destination)
             if args.package.startswith("android-"):
                 shutil.copytree(root / "src/USB/platform/Android/java", stage / "android/java")
             if args.package == "web-wasm":
-                (stage / "web").mkdir()
+                (stage / "web").mkdir(exist_ok=True)
                 for glue in ("freestick_webhid.js", "freestick_gamepad.js"):
                     shutil.copy2(root / "src/USB/platform/Web" / glue, stage / "web" / glue)
         shutil.copy2(root / "README.md", stage / "FREESTICK-README.md")
