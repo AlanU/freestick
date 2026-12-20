@@ -96,7 +96,12 @@ jobs:
         if: startsWith(matrix.package, 'android-')
         shell: bash
         run: |
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'ndk;27.2.12479018'
+          # The download is sometimes corrupt; try again before failing.
+          for attempt in 1 2 3; do
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'ndk;27.2.12479018' && break
+            [ "$attempt" -lt 3 ] || exit 1
+            sleep 10
+          done
           echo "ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
       - name: Install Emscripten
         if: matrix.package == 'web-wasm'

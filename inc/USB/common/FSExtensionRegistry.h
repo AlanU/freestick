@@ -26,6 +26,7 @@ and must not be misrepresented as being the original software.
 **************************************************************************/
 
 #pragma once
+#include <cstddef>
 #include <vector>
 
 namespace freestick

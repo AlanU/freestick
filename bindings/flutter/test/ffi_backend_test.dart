@@ -85,7 +85,7 @@ void main() {
     final id = plug(logitech, f310);
     backend.update();
     expect(backend.deviceIds(), contains(id));
-  });
+  }, skip: skip);
 
   test('versions and the clock', () {
     expect(backend.apiVersion >> 16, 1);

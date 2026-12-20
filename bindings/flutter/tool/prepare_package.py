@@ -193,7 +193,6 @@ def build_web(emsdk):
 
 
 def copy_web(module_dir):
-    WEB.mkdir(exist_ok=True)
     for name in WEB_FILES:
         source = Path(module_dir) / name
         if not source.exists():
@@ -268,6 +267,9 @@ def main():
     copy_native(files)
     write_classes()
     print(f"prepare_package: {len(files)} FreeStick files in {NATIVE.relative_to(ROOT)}")
+    # pubspec.yaml lists this folder as an asset. Flutter prints an error when
+    # it is missing, and Windows builds stop on that.
+    WEB.mkdir(exist_ok=True)
     if args.web or args.web_module:
         copy_web(args.web_module or build_web(args.emsdk))
         print(f"prepare_package: browser module in {WEB.relative_to(ROOT)}")
