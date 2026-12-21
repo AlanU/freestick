@@ -130,7 +130,9 @@ enum freestick_api {
     FREESTICK_API_DIRECTINPUT = 4,
     FREESTICK_API_ANDROID = 5,
     FREESTICK_API_WEBHID = 6,
-    FREESTICK_API_WEB_GAMEPAD = 7
+    FREESTICK_API_WEB_GAMEPAD = 7,
+    FREESTICK_API_HIDRAW = 8,
+    FREESTICK_API_EVDEV = 9
 };
 
 enum freestick_element_kind {

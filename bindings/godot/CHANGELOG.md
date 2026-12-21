@@ -6,6 +6,6 @@
   input, polling (`is_pressed`, `get_value`), controller and element
   descriptions, raw values, mappings, SDL's community controller list and
   vibration.
-- macOS (universal) and Windows (x86-64, ARM64). Linux (x86-64, ARM64)
-  libraries are built but do not find controllers yet.
+- macOS (universal) and Windows (x86-64, ARM64). Linux (x86-64, ARM64, alpha):
+  hidraw and evdev, with `API_HIDRAW` and `API_EVDEV`.
 - Godot 4.3 or newer.

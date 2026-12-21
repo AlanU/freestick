@@ -30,20 +30,40 @@
 
 namespace freestick
 {
+    class FSLinuxRumble;
+
     /// A HID game controller read through Linux hidraw (/dev/hidrawN): IDs,
     /// elements, usages and raw values from the device's own HID report
-    /// descriptor and input reports, as on macOS IOHID and WebHID.
+    /// descriptor and input reports, as on macOS IOHID and WebHID. Rumble
+    /// goes through the controller's evdev node (FSLinuxRumble), when the
+    /// kernel driver offers it.
     class FSLinuxHIDJoystick : public FSUSBJoystick
     {
     public:
         /// productName: the kernel's HID name (HID_NAME), used when FreeStick
         /// has no name for the product.
         FSLinuxHIDJoystick(idNumber joyStickID, vendorIDType vendorID, productIDType productID,
-                           const std::string & productName);
+                           const std::string & productName, const FSLinuxRumble * rumble);
 
         void describe(FSDeviceCapabilities & capabilities) const override;
         void describeElement(const FSUSBJoyStickInputElement & element,
                              FSElementCapabilities & capabilities) const override;
         FSInfoSource getRawValueSource() const override { return FSInfoHardware; }
+
+        void vibrate() const override;
+        void stopVibrate() const override;
+        unsigned int getVibrationSupport() const override;
+        bool vibrateMotors(float weakMotor, float strongMotor, unsigned int durationMilliseconds) const override;
+
+    private:
+        const FSLinuxRumble * _rumble; // owned by the manager; outlives this joystick
     };
+
+    /// Shared by the Linux joysticks: FSVibration* flags for evdev rumble.
+    unsigned int linuxVibrationSupport(const FSLinuxRumble * rumble);
+
+    /// The kernel's device name without the vendor name it starts with
+    /// (HID names often repeat it: "Logitech Logitech Dual Action"), so that
+    /// FreeStick's "vendor product" name does not repeat it again.
+    std::string linuxProductName(const std::string & vendorName, const std::string & kernelName);
 }

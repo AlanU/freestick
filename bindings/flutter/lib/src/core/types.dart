@@ -40,7 +40,9 @@ enum ControllerApi {
   directInput(4, 'DirectInput'),
   android(5, 'Android'),
   webHid(6, 'WebHID'),
-  webGamepad(7, 'Gamepad API');
+  webGamepad(7, 'Gamepad API'),
+  hidRaw(8, 'hidraw'),
+  evdev(9, 'evdev');
 
   const ControllerApi(this.code, this.label);
   final int code;

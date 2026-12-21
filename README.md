@@ -31,7 +31,7 @@ FreeStick powers the controller support in the GameSalad engine. It has no depen
 | Android, Fire TV | Android input devices, through a Java/JNI bridge | Stable |
 | Windows | XInput and DirectInput | Stable |
 | Web (WebAssembly) | WebHID and the Gamepad API, built with Emscripten | Stable |
-| Linux | hidraw (HID game controllers; the same HID decoding as WebHID). Needs read access to `/dev/hidraw*`: see build/CMake/README.md | Alpha |
+| Linux | hidraw (HID game controllers; the same HID decoding as WebHID; needs read access to `/dev/hidraw*`: see build/CMake/README.md) and evdev for every other joystick (wired Xbox controllers, HID controllers without hidraw access) | Alpha |
 
 On any other platform FreeStick builds with a NULL backend, so code that uses it still compiles and runs, without controllers.
 

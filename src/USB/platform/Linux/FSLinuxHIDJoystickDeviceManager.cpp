@@ -26,6 +26,7 @@
 **************************************************************************/
 #include "USB/platform/Linux/FSLinuxHIDJoystickDeviceManager.h"
 #include "USB/platform/Linux/FSLinuxHIDJoystick.h"
+#include "USB/platform/Linux/FSLinuxRumble.h"
 #include "USB/common/FSHIDDescriptorParser.h"
 #include "USB/common/FSHIDReportDecoder.h"
 #include "USB/common/FSUSBJoyStickInputElement.h"
@@ -61,6 +62,48 @@ namespace
                 return true;
         }
         return false;
+    }
+
+    std::string realPath(const std::string & path)
+    {
+        char * resolved = ::realpath(path.c_str(), nullptr);
+        if (!resolved)
+            return std::string();
+        std::string result(resolved);
+        std::free(resolved);
+        return result;
+    }
+
+    // The evdev node (eventN) of the HID device at sysDevice
+    // (.../hidrawN/device/): its input/inputM/eventN entry. Empty when none.
+    std::string eventNodeName(const std::string & sysDevice)
+    {
+        const std::string inputs = sysDevice + "input";
+        DIR * folder = opendir(inputs.c_str());
+        if (!folder)
+            return std::string();
+        std::string found;
+        while (const dirent * input = readdir(folder))
+        {
+            if (std::strncmp(input->d_name, "input", 5) != 0)
+                continue;
+            DIR * inner = opendir((inputs + "/" + input->d_name).c_str());
+            if (!inner)
+                continue;
+            while (const dirent * entry = readdir(inner))
+            {
+                if (std::strncmp(entry->d_name, "event", 5) == 0)
+                {
+                    found = entry->d_name;
+                    break;
+                }
+            }
+            closedir(inner);
+            if (!found.empty())
+                break;
+        }
+        closedir(folder);
+        return found;
     }
 
     bool readFile(const std::string & path, std::vector<uint8_t> & bytes)
@@ -197,7 +240,8 @@ void FSLinuxHIDJoystickDeviceManager::readWatch()
             const std::string name = event->name;
             if (event->mask & IN_DELETE)
             {
-                _denied.erase(name);
+                if (_denied.erase(name) != 0)
+                    ++_changes;
                 close(name);
             }
             else if (event->mask & (IN_CREATE | IN_ATTRIB))
@@ -234,6 +278,7 @@ void FSLinuxHIDJoystickDeviceManager::tryOpen(const std::string & name)
         return;
     }
 
+    const std::string hidPath = realPath(sysDevice);
     const std::string node = _deviceFolder + "/" + name;
     const int fd = ::open(node.c_str(), O_RDONLY | O_NONBLOCK | O_CLOEXEC);
     if (fd < 0)
@@ -241,8 +286,9 @@ void FSLinuxHIDJoystickDeviceManager::tryOpen(const std::string & name)
         const int error = errno;
         if (error == EACCES || error == EPERM)
         {
-            if (_denied.insert(name).second)
+            if (_denied.insert(std::make_pair(name, hidPath)).second)
             {
+                ++_changes;
                 char ids[16];
                 std::snprintf(ids, sizeof(ids), "%04x:%04x", static_cast<unsigned int>(vendorID & 0xffff),
                               static_cast<unsigned int>(productID & 0xffff));
@@ -259,7 +305,8 @@ void FSLinuxHIDJoystickDeviceManager::tryOpen(const std::string & name)
         }
         return;
     }
-    _denied.erase(name);
+    if (_denied.erase(name) != 0)
+        ++_changes;
 
     std::vector<FSHIDField> layout;
     FSHIDReportDecoder::layoutFields(descriptor.inputItems, layout);
@@ -272,6 +319,11 @@ void FSLinuxHIDJoystickDeviceManager::tryOpen(const std::string & name)
     device.vendorID = vendorID;
     device.productID = productID;
     device.usesReportIDs = descriptor.usesReportIDs;
+    device.hidPath = hidPath;
+    device.rumble.reset(new FSLinuxRumble);
+    const std::string eventName = eventNodeName(sysDevice);
+    if (!eventName.empty())
+        device.rumble->openNode(_deviceFolder + "/input/" + eventName);
     // With report IDs, hidraw puts the ID byte first.
     device.report.resize((largestReport + 7) / 8 + 1);
     device.fields.reserve(layout.size());
@@ -290,7 +342,8 @@ void FSLinuxHIDJoystickDeviceManager::tryOpen(const std::string & name)
     }
 
     device.deviceID = getNextID();
-    FSLinuxHIDJoystick * joystick = new FSLinuxHIDJoystick(device.deviceID, vendorID, productID, productName);
+    FSLinuxHIDJoystick * joystick =
+        new FSLinuxHIDJoystick(device.deviceID, vendorID, productID, productName, device.rumble.get());
     for (size_t index = 0; index < device.fields.size(); ++index)
     {
         const Field & field = device.fields[index];
@@ -303,6 +356,7 @@ void FSLinuxHIDJoystickDeviceManager::tryOpen(const std::string & name)
     }
     EE_DEBUG << "FreeStick hidraw: " << node << " opened: vendor " << vendorID << " product " << productID
              << " with " << device.fields.size() << " input fields" << std::endl;
+    ++_changes;
     addDevice(joystick);
 }
 
@@ -311,12 +365,33 @@ void FSLinuxHIDJoystickDeviceManager::close(const std::string & name)
     auto found = _devices.find(name);
     if (found == _devices.end())
         return;
-    const idNumber deviceID = found->second.deviceID;
+    // The joystick goes first: it uses the device's rumble.
+    removeDevice(const_cast<FSBaseDevice *>(getDevice(found->second.deviceID)));
     if (found->second.fd >= 0)
         ::close(found->second.fd);
     _devices.erase(found);
+    ++_changes;
     EE_DEBUG << "FreeStick hidraw: " << name << " closed" << std::endl;
-    removeDevice(const_cast<FSBaseDevice *>(getDevice(deviceID)));
+}
+
+bool FSLinuxHIDJoystickDeviceManager::hasHIDDevice(const std::string & hidPath) const
+{
+    for (const auto & entry : _devices)
+    {
+        if (entry.second.hidPath == hidPath)
+            return true;
+    }
+    return false;
+}
+
+bool FSLinuxHIDJoystickDeviceManager::isDeniedHIDDevice(const std::string & hidPath) const
+{
+    for (const auto & entry : _denied)
+    {
+        if (entry.second == hidPath)
+            return true;
+    }
+    return false;
 }
 
 bool FSLinuxHIDJoystickDeviceManager::readReports(Device & device)

@@ -25,16 +25,17 @@
    3. This notice may not be removed or altered from any source distribution.
 **************************************************************************/
 #include "USB/platform/Linux/FSLinuxHIDJoystick.h"
+#include "USB/platform/Linux/FSLinuxRumble.h"
 
 using namespace freestick;
 
 FSLinuxHIDJoystick::FSLinuxHIDJoystick(idNumber joyStickID, vendorIDType vendorID, productIDType productID,
-                                       const std::string & productName)
-    : FSUSBJoystick(joyStickID, 0, 0, 0, false, vendorID, productID)
+                                       const std::string & productName, const FSLinuxRumble * rumble)
+    : FSUSBJoystick(joyStickID, 0, 0, 0, rumble && rumble->available(), vendorID, productID), _rumble(rumble)
 {
     if (_productIDFriendlyName == "unknown" && !productName.empty())
     {
-        _productIDFriendlyName = productName;
+        _productIDFriendlyName = linuxProductName(_vendorIDFriendlyName, productName);
         _friendlyName = _vendorIDFriendlyName + " " + _productIDFriendlyName;
     }
 }
@@ -42,8 +43,7 @@ FSLinuxHIDJoystick::FSLinuxHIDJoystick(idNumber joyStickID, vendorIDType vendorI
 void FSLinuxHIDJoystick::describe(FSDeviceCapabilities & capabilities) const
 {
     FSUSBJoystick::describe(capabilities);
-    // FSInputAPI has no hidraw value yet (a public API addition, for review).
-    capabilities.api = FSInputAPIUnknown;
+    capabilities.api = FSInputAPIHIDRaw;
     capabilities.vendorIDSource = FSInfoHardware;
     capabilities.productIDSource = FSInfoHardware;
     capabilities.elementsSource = FSInfoHardware;   // the HID report descriptor
@@ -55,4 +55,44 @@ void FSLinuxHIDJoystick::describeElement(const FSUSBJoyStickInputElement & eleme
     // Element IDs are (usage page << 16) | usage from the report descriptor.
     describeElementValues(element, capabilities, FSInfoHardware);
     describeHIDUsage(capabilities, FSInfoHardware, FSInfoHardware);
+}
+
+std::string freestick::linuxProductName(const std::string & vendorName, const std::string & kernelName)
+{
+    std::string name = kernelName;
+    const std::string prefix = vendorName + " ";
+    while (!vendorName.empty() && vendorName != "unknown" && name.size() > prefix.size() &&
+           name.compare(0, prefix.size(), prefix) == 0)
+        name.erase(0, prefix.size());
+    return name;
+}
+
+unsigned int freestick::linuxVibrationSupport(const FSLinuxRumble * rumble)
+{
+    return rumble && rumble->available()
+               ? FSVibrationStrength | FSVibrationSeparateMotors | FSVibrationDuration | FSVibrationStop
+               : FSVibrationNone;
+}
+
+void FSLinuxHIDJoystick::vibrate() const
+{
+    // The same two-second full rumble as FreeStick's other backends.
+    if (_rumble)
+        _rumble->play(1.0f, 1.0f, 2000);
+}
+
+void FSLinuxHIDJoystick::stopVibrate() const
+{
+    if (_rumble)
+        _rumble->stop();
+}
+
+unsigned int FSLinuxHIDJoystick::getVibrationSupport() const
+{
+    return linuxVibrationSupport(_rumble);
+}
+
+bool FSLinuxHIDJoystick::vibrateMotors(float weakMotor, float strongMotor, unsigned int durationMilliseconds) const
+{
+    return _rumble && _rumble->play(weakMotor, strongMotor, durationMilliseconds);
 }

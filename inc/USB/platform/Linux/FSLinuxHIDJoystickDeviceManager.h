@@ -28,12 +28,15 @@
 #include "USB/common/FSUpdatableJoystickDeviceManager.h"
 #include <cstdint>
 #include <map>
+#include <memory>
 #include <set>
 #include <string>
 #include <vector>
 
 namespace freestick
 {
+    class FSLinuxRumble;
+
     /**
      * Linux backend: HID game controllers through hidraw (/dev/hidrawN).
      *
@@ -52,6 +55,11 @@ namespace freestick
      * hidraw nodes belong to root by default. A controller that cannot be
      * opened is logged once with the fix (a udev rule) and counted by
      * deniedCount(); it is tried again when udev changes its permissions.
+     * FSLinuxEvdevJoystickDeviceManager lists such controllers, with less
+     * detail, and every controller this manager does not have open.
+     *
+     * Rumble: the controller's evdev node (FSLinuxRumble), when its kernel
+     * driver offers force feedback.
      */
     class FSLinuxHIDJoystickDeviceManager : public FSUpdatableJoystickDeviceManager
     {
@@ -71,6 +79,15 @@ namespace freestick
         /// Game controllers found that could not be opened for lack of
         /// permission.
         unsigned int deniedCount() const { return static_cast<unsigned int>(_denied.size()); }
+
+        /// Whether the HID device at this sysfs path (the real path of
+        /// /sys/class/hidraw/hidrawN/device) is open here.
+        bool hasHIDDevice(const std::string & hidPath) const;
+        /// Whether the HID device at this sysfs path is a game controller
+        /// that could not be opened for lack of permission.
+        bool isDeniedHIDDevice(const std::string & hidPath) const;
+        /// Changes whenever a controller is opened, closed or denied.
+        unsigned int changeCount() const { return _changes; }
 
     private:
         struct Field
@@ -93,6 +110,8 @@ namespace freestick
             bool usesReportIDs = false;
             std::vector<Field> fields; // one per element, in element order
             std::vector<uint8_t> report; // read buffer: the largest input report
+            std::string hidPath; // real sysfs path of the HID device
+            std::unique_ptr<FSLinuxRumble> rumble; // the controller's evdev node, for rumble
         };
         /// Opens hidrawN (a name in the device folder) when it is a game
         /// controller that is not open yet.
@@ -107,7 +126,8 @@ namespace freestick
         std::string _deviceFolder;
         int _watch = -1;
         std::map<std::string, Device> _devices; // by node name (hidrawN)
-        std::set<std::string> _denied; // controllers without permission, logged once
+        std::map<std::string, std::string> _denied; // controllers without permission (logged once): name to HID path
+        unsigned int _changes = 0;
         std::vector<uint8_t> _watchBuffer;
     };
 }

@@ -66,6 +66,10 @@ public enum ControllerApi
     WebHid = 6,
     /// <summary>The browser's Gamepad API.</summary>
     WebGamepad = 7,
+    /// <summary>Linux hidraw.</summary>
+    HidRaw = 8,
+    /// <summary>Linux evdev (the kernel driver's events).</summary>
+    Evdev = 9,
 }
 
 /// <summary>The kind of a controller element.</summary>

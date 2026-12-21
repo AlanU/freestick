@@ -56,7 +56,9 @@ namespace freestick
         FSInputAPIDirectInput = 4,    ///< Windows DirectInput
         FSInputAPIAndroid = 5,        ///< Android input devices
         FSInputAPIWebHID = 6,         ///< the browser's WebHID API
-        FSInputAPIWebGamepad = 7      ///< the browser's Gamepad API
+        FSInputAPIWebGamepad = 7,     ///< the browser's Gamepad API
+        FSInputAPIHIDRaw = 8,         ///< Linux hidraw (/dev/hidrawN)
+        FSInputAPIEvdev = 9           ///< Linux evdev (/dev/input/eventN): the kernel driver's events
     };
 
     /// The kind of a physical control (element).

@@ -433,6 +433,12 @@
 		<constant name="API_DIRECTINPUT" value="4" enum="ControllerApi">
 			Windows DirectInput.
 		</constant>
+		<constant name="API_HIDRAW" value="8" enum="ControllerApi">
+			Linux hidraw.
+		</constant>
+		<constant name="API_EVDEV" value="9" enum="ControllerApi">
+			Linux evdev (the kernel driver's events).
+		</constant>
 		<constant name="VIBRATION_STRENGTH" value="1" enum="VibrationSupport" is_bitfield="true">
 			The strength can be set.
 		</constant>

@@ -388,6 +388,8 @@ namespace
         case FSInputAPIAndroid: return FREESTICK_API_ANDROID;
         case FSInputAPIWebHID: return FREESTICK_API_WEBHID;
         case FSInputAPIWebGamepad: return FREESTICK_API_WEB_GAMEPAD;
+        case FSInputAPIHIDRaw: return FREESTICK_API_HIDRAW;
+        case FSInputAPIEvdev: return FREESTICK_API_EVDEV;
         default: return FREESTICK_API_UNKNOWN;
         }
     }

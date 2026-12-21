@@ -114,7 +114,16 @@ KERNEL=="hidraw*", ATTRS{idVendor}=="046d", ATTRS{idProduct}=="c216", MODE="0660
 ```
 
 A controller that cannot be opened is logged (with `TURN_ON_LOGGING`) and
-counted by `FSLinuxHIDJoystickDeviceManager::deniedCount()`. No rumble yet.
+counted by `FSLinuxHIDJoystickDeviceManager::deniedCount()`.
+
+**Every other joystick is read through evdev** (`/dev/input/eventN`): controllers
+without a HID interface, such as wired Xbox controllers (xpad), and HID
+controllers whose hidraw node the user cannot open. systemd gives the logged-in
+user access to joystick evdev nodes, so these need no udev rule. Evdev values are
+the kernel driver's; element IDs are `0x10000 | key code` and `0x30000 | abs
+code`, not HID usages. A HID controller read through evdev is marked
+(`FSLinuxEvdevJoystick::isLimitedHIDView()`); once its hidraw node can be opened,
+hidraw takes it over. Rumble uses evdev force feedback (FF_RUMBLE) for both.
 
 For a universal macOS library/executable, add
 `-DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"` when configuring a fresh binary directory.

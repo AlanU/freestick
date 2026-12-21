@@ -53,6 +53,8 @@ class ControllerApi(_Code):
     ANDROID = 5
     WEBHID = 6
     WEB_GAMEPAD = 7
+    HIDRAW = 8
+    EVDEV = 9
 
 
 class ElementKind(_Code):

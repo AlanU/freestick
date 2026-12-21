@@ -133,10 +133,14 @@ elseif(EMSCRIPTEN)
                                             "SHELL:--post-js \"${_gamepad_glue}\"")
     set_property(TARGET FreeStick APPEND PROPERTY INTERFACE_LINK_DEPENDS "${_webhid_glue}" "${_gamepad_glue}")
 elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-    # HID game controllers through hidraw (alpha).
+    # HID game controllers through hidraw, other joysticks through evdev (alpha).
     target_sources(FreeStick PRIVATE
         "${FREESTICK_ROOT}/src/USB/platform/Linux/FSLinuxHIDJoystick.cpp"
         "${FREESTICK_ROOT}/src/USB/platform/Linux/FSLinuxHIDJoystickDeviceManager.cpp"
+        "${FREESTICK_ROOT}/src/USB/platform/Linux/FSLinuxEvdevJoystick.cpp"
+        "${FREESTICK_ROOT}/src/USB/platform/Linux/FSLinuxEvdevJoystickDeviceManager.cpp"
+        "${FREESTICK_ROOT}/src/USB/platform/Linux/FSLinuxJoystickDeviceManager.cpp"
+        "${FREESTICK_ROOT}/src/USB/platform/Linux/FSLinuxRumble.cpp"
     )
 else()
     message(FATAL_ERROR "Unsupported platform: ${CMAKE_SYSTEM_NAME}")
