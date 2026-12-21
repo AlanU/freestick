@@ -454,7 +454,15 @@ jobs:
             unzip -q -o "$RUNNER_TEMP/godot.zip" -d "$folder"
             godot=$(find "$folder" -type f \( -name '*_console.exe' -o -path '*/MacOS/Godot' -o -name 'Godot_v*_linux.*' \) | head -1)
             echo "Godot $version: $godot"
-            rm -rf bindings/godot/tests/.godot bindings/godot/project/.godot
+            # Godot 4.7 crashes on exit after the first import of a project
+            # with a new GDExtension, whatever the extension does. List the
+            # extensions first, as Godot does itself once it has found them.
+            for project in tests project; do
+              rm -rf "bindings/godot/$project/.godot"
+              mkdir "bindings/godot/$project/.godot"
+              (cd "bindings/godot/$project" && find . -name '*.gdextension' | sed 's:^\./:res\://:') \
+                > "bindings/godot/$project/.godot/extension_list.cfg"
+            done
             "$godot" --headless --path bindings/godot/tests --import
             "$godot" --headless --path bindings/godot/tests --script test_freestick.gd
             # The addon with the real backends; no controller is needed.
