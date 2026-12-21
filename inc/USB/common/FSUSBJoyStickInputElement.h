@@ -47,8 +47,12 @@ namespace freestick
         minMaxNumber _elementMax;
         minMaxNumber _oldValue;
         minMaxNumber _value;
-        minMaxNumber _deadZoneMin;
-        minMaxNumber _deadZoneMax;
+        // Zero for elements without a dead zone, such as buttons
+        minMaxNumber _deadZoneMin = 0;
+        minMaxNumber _deadZoneMax = 0;
+        // How far learning may widen the dead zone after connecting
+        minMaxNumber _deadZoneLimitMin = 0;
+        minMaxNumber _deadZoneLimitMax = 0;
         bool _needsDeadZone;
         bool _calibrated;
         bool _intialized;

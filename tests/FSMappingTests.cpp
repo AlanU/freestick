@@ -91,6 +91,45 @@ FS_TEST(mapping_dead_zone_follows_changes)
     FS_CHECK(!element.getNeedsDeadZone());
 }
 
+FS_TEST(dead_zone_starts_in_the_middle_of_the_range)
+{
+    // The resting value is not known yet (it reads as the minimum): the dead
+    // zone is 5 % of the range each side of the middle, for signed ranges too.
+    struct { minMaxNumber min, max, deadMin, deadMax; } ranges[] = {
+        {0, 255, 115, 139}, {-127, 127, -12, 12}, {-32768, 32767, -3276, 3276}};
+    for (const auto & range : ranges)
+    {
+        TestManager manager;
+        manager.init();
+        manager.addMapping(vendor, product, testElement, range.min, range.max, XAxis, FSInputChanged);
+        const idNumber id = manager.connect(vendor, product, {{testElement, range.min, range.max}});
+        FSUSBJoyStickInputElement & element = manager.element(id, testElement);
+        element.recalibrate(range.min, range.min, range.max);
+        FS_CHECK(element.getDeadZoneMin() == range.deadMin && element.getDeadZoneMax() == range.deadMax);
+    }
+}
+
+FS_TEST(dead_zone_does_not_learn_a_moved_stick)
+{
+    TestManager manager;
+    manager.init();
+    manager.addMapping(vendor, product, testElement, 0, 255, XAxis, FSInputChanged);
+    const idNumber id = manager.connect(vendor, product, {{testElement, 0, 255}});
+    FSUSBJoyStickInputElement & element = manager.element(id, testElement);
+    element.recalibrate(128, 0, 255);
+    FS_CHECK(element.getDeadZoneMin() == 116 && element.getDeadZoneMax() == 140);
+    // Jitter around the resting value right after connecting widens it...
+    manager.send(id, testElement, 142);
+    manager.send(id, testElement, 113);
+    FS_CHECK(element.getDeadZoneMin() == 113 && element.getDeadZoneMax() == 142);
+    // ...but a full or a slow sweep of the stick does not.
+    manager.send(id, testElement, 0);
+    manager.send(id, testElement, 255);
+    for (int value = 128; value <= 255; ++value)
+        manager.send(id, testElement, value);
+    FS_CHECK(element.getDeadZoneMin() == 113 && element.getDeadZoneMax() == 152);
+}
+
 FS_TEST(mapping_built_in_events)
 {
     TestManager manager;

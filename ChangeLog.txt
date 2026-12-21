@@ -14,6 +14,8 @@ Features:
   FreeStick for .NET (bindings/dotnet), for Python (bindings/python) and for Godot (bindings/godot): previews
 Fixes:
   A listener that stopped listening and listened again before the next event (or a new listener at the same address) no longer loses its events
+  A stick moved in the first moments after connecting no longer ends up inside its own dead zone
+  The dead zone of an axis with a negative minimum starts around the middle of its range
 
 1.0.0
 Features:

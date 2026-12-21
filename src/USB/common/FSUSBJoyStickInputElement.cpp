@@ -98,7 +98,10 @@ void FSUSBJoyStickInputElement::setValue(minMaxNumber newValue)
 {
     double diffranceInTime = difftime(time(NULL),firstTime);
 
-    if(_needsDeadZone && !_calibrated  && (diffranceInTime <1.5))
+    // Learn only the jitter around the resting value. A value further away is a
+    // stick the player already moved: learning it would leave the stick dead.
+    if(_needsDeadZone && !_calibrated  && (diffranceInTime <1.5) &&
+       newValue >= _deadZoneLimitMin && newValue <= _deadZoneLimitMax)
     {
    
         if(_deadZoneMax < newValue)
@@ -226,7 +229,7 @@ void FSUSBJoyStickInputElement::calibrate(physicalValueNumber currentValue, minM
         }
         else
         {
-                _deadZoneMax =_elementMin+_elementMax/2;
+                _deadZoneMax =static_cast<minMaxNumber>((static_cast<int64_t>(_elementMin)+_elementMax)/2);
                 _deadZoneMin =_deadZoneMax;
         }
         if(_deadZoneMin > _deadZoneMax)
@@ -240,6 +243,8 @@ void FSUSBJoyStickInputElement::calibrate(physicalValueNumber currentValue, minM
 
         _deadZoneMax= _elementMax < _deadZoneMax+precent ?  _deadZoneMax :_deadZoneMax + precent ;
         _deadZoneMin = _elementMin > _deadZoneMin-precent ? _deadZoneMin : _deadZoneMin - precent;
+        _deadZoneLimitMin = _elementMin > _deadZoneMin-precent ? _deadZoneMin : _deadZoneMin - precent;
+        _deadZoneLimitMax = _elementMax < _deadZoneMax+precent ? _deadZoneMax : _deadZoneMax + precent;
 
         _needsDeadZone = true;
    }
