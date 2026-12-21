@@ -1,4 +1,4 @@
-Unreleased
+1.1.0
 Features:
   IFSDeviceManager: one interface for every platform's device manager
   Controller and element capabilities, with the source of each piece of information (getDeviceCapabilities, getElementCapabilities)

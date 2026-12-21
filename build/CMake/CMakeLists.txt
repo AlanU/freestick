@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(FreeStick VERSION 1.0.0 LANGUAGES C CXX)
+project(FreeStick VERSION 1.1.0 LANGUAGES C CXX)
 
 get_filename_component(FREESTICK_ROOT "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_BINARY_DIR)

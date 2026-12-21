@@ -50,10 +50,10 @@ and must not be misrepresented as being the original software.
 
 #include "common/FSDeviceInputEvent.h"
 #define FREESTICK_VERSION_MAJOR 1
-#define FREESTICK_VERSION_MINOR 0
+#define FREESTICK_VERSION_MINOR 1
 #define FREESTICK_VERSION_PATCH 0
 namespace freestick {
-    const char * const FF_Version = "1.0.0";
+    const char * const FF_Version = "1.1.0";
 }
 
 #ifdef __APPLE__

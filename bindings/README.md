@@ -16,10 +16,10 @@ own.
 
 | Binding | Version | C API | FreeStick core | Requires |
 | --- | --- | --- | --- | --- |
-| FreeStick for Flutter | 0.1.0 | 1.0 | 1.0.0 with the 1.1 changes (unreleased) | Flutter 3.50 or later, Dart 3.14 or later (tested with Flutter 3.50.1) |
-| FreeStick for .NET | 0.1.0 | 1.0 | 1.0.0 with the 1.1 changes (unreleased) | .NET 8 or later |
-| FreeStick for Python | 0.1.0 | 1.0 | 1.0.0 with the 1.1 changes (unreleased) | Python 3.11 or later |
-| FreeStick for Godot | 0.1.0 | 1.0 | 1.0.0 with the 1.1 changes (unreleased) | Godot 4.3 or later |
+| FreeStick for Flutter | 0.1.0 | 1.0 | 1.1.0 | Flutter 3.50 or later, Dart 3.14 or later (tested with Flutter 3.50.1) |
+| FreeStick for .NET | 0.1.0 | 1.0 | 1.1.0 | .NET 8 or later |
+| FreeStick for Python | 0.1.0 | 1.0 | 1.1.0 | Python 3.11 or later |
+| FreeStick for Godot | 0.1.0 | 1.0 | 1.1.0 | Godot 4.3 or later |
 
 A binding works with the C API major version it lists and any later minor
 version of it. Every binding carries its own copy of FreeStick, so its

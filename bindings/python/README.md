@@ -94,7 +94,7 @@ anything itself.
 
 | FreeStick for Python | C API | FreeStick core | Python |
 | --- | --- | --- | --- |
-| 0.1.0 | 1.0 | 1.0.0 with the 1.1 changes (unreleased) | 3.11 or later |
+| 0.1.0 | 1.0 | 1.1.0 | 3.11 or later |
 
 ## Development
 

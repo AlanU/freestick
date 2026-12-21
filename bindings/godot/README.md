@@ -105,7 +105,7 @@ tree. FreeStick never downloads anything itself.
 
 | FreeStick for Godot | C API | FreeStick core | Godot |
 | --- | --- | --- | --- |
-| 0.1.0 | 1.0 | 1.0.0 with the 1.1 changes (unreleased) | 4.3 or later |
+| 0.1.0 | 1.0 | 1.1.0 | 4.3 or later |
 
 ## Development
 

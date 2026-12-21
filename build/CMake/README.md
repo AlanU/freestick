@@ -20,6 +20,10 @@ release**. After every package builds, the workflow creates release
 `v<version>` at that commit with all ZIPs and checksums attached. It refuses a
 version that already has a release. Pushes and pull requests never release.
 
+For a release candidate, also enter its number (1, 2, ...): the release is then
+`v<version>-rc.<number>`, marked as a pre-release, and the last final release
+stays the latest one. The ZIPs carry the final version number and their commit.
+
 The Windows ARM64 package is cross-compiled on an x64 runner, so its harness
 smoke test is skipped.
 

@@ -102,7 +102,7 @@ anything itself.
 
 | FreeStick for .NET | C API | FreeStick core | .NET |
 | --- | --- | --- | --- |
-| 0.1.0 | 1.0 | 1.0.0 with the 1.1 changes (unreleased) | 8 or later |
+| 0.1.0 | 1.0 | 1.1.0 | 8 or later |
 
 ## Development
 
