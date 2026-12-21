@@ -207,9 +207,11 @@ class ControllerCard extends StatelessWidget {
                 children: [
                   SizedBox(width: 110, child: Text(input.name)),
                   Expanded(
-                    // FreeStick's values are -1 to 1 (triggers rest at -1 or 0, by backend).
+                    // Sticks are -1 to 1, triggers 0 to 1.
                     child: LinearProgressIndicator(
-                      value: (((controller.values[input] ?? 0) + 1) / 2).clamp(0.0, 1.0),
+                      value: input == ControllerInput.leftTrigger || input == ControllerInput.rightTrigger
+                          ? controller.values[input] ?? 0
+                          : ((controller.values[input] ?? 0) + 1) / 2,
                     ),
                   ),
                   SizedBox(

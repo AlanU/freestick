@@ -102,6 +102,9 @@ void main() {
     hooks.send(id, zAxis, 255);
     final events = backend.readEvents(64);
     expect(events.map((e) => e.runtimeType), [ControllerConnected, InputChanged, InputChanged, InputChanged, InputChanged]);
+    // A released button, a pressed and a resting trigger.
+    hooks.send(id, zAxis, 0);
+    expect([events[2], events[4], backend.readEvents(64).single].map((e) => (e as InputChanged).value), [0.0, 1.0, 0.0]);
     expect(events.first.deviceId, id);
     final press = events[1] as InputChanged;
     expect([press.input, press.action, press.value, press.elementId, press.mapped],

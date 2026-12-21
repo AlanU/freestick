@@ -5,7 +5,7 @@
 	</brief_description>
 	<description>
 		Add a [FreeStick] node to a scene, or make it an autoload, to read game controllers through the FreeStick library. It starts when it enters the scene tree (not in the editor) and stops when it leaves. Each frame, before other nodes process, it reads what the controllers did and emits a signal for each event, in order: [signal controller_connected], [signal input_pressed], [signal input_moved] and so on. It keeps running while the game is paused.
-		FreeStick maps a controller's buttons and axes to named inputs such as [constant INPUT_A] or [constant INPUT_LEFT_X]. Stick values run from [code]-1.0[/code] to [code]1.0[/code]. A trigger is [code]1.0[/code] fully pressed and [code]-1.0[/code] or [code]0.0[/code] at rest, depending on the platform. A control FreeStick has no mapping for emits [signal unmapped_input]: a game can ask the player what it is and add a mapping with [method add_button_mapping].
+		FreeStick maps a controller's buttons and axes to named inputs such as [constant INPUT_A] or [constant INPUT_LEFT_X]. Stick values run from [code]-1.0[/code] (left, up) to [code]1.0[/code]. A trigger runs from [code]0.0[/code] at rest to [code]1.0[/code] fully pressed. A control FreeStick has no mapping for emits [signal unmapped_input]: a game can ask the player what it is and add a mapping with [method add_button_mapping].
 		Several [FreeStick] nodes can run at once; each sees every controller. All calls must come from the main thread.
 		[codeblock]
 		func _ready():
@@ -89,7 +89,7 @@
 			<param index="0" name="device_id" type="int" />
 			<param index="1" name="input" type="int" enum="FreeStick.ControllerInput" />
 			<description>
-				The last value of [param input] on a controller: [code]1.0[/code] or [code]0.0[/code] for a button, [code]-1.0[/code] to [code]1.0[/code] for a stick or trigger. [code]0.0[/code] when the input has not reported since the controller connected, or the controller is not connected.
+				The last value of [param input] on a controller: [code]-1.0[/code] to [code]1.0[/code] for a stick, [code]0.0[/code] to [code]1.0[/code] for a trigger, and [code]1.0[/code] or [code]0.0[/code] for a button. On Apple devices, a pressure-sensitive button reports how hard it is pressed, between [code]0.0[/code] and [code]1.0[/code]. [code]0.0[/code] when the input has not reported since the controller connected, or the controller is not connected.
 			</description>
 		</method>
 		<method name="is_pressed">
@@ -196,7 +196,7 @@
 			<param index="1" name="input" type="int" enum="FreeStick.ControllerInput" />
 			<param index="2" name="value" type="float" />
 			<description>
-				A stick, trigger or other axis moved. [param value] is from [code]-1.0[/code] to [code]1.0[/code].
+				A stick or trigger moved, or the pressure on a button changed while it was held. [param value] is what [method get_value] returns.
 			</description>
 		</signal>
 		<signal name="input_pressed">

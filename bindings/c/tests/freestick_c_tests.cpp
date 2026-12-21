@@ -199,12 +199,111 @@ FS_TEST(c_connection_and_input_events)
     FS_CHECK(events[1].type == FREESTICK_EVENT_BUTTON_DOWN && events[1].input == FREESTICK_INPUT_A);
     FS_CHECK(events[1].action == FREESTICK_ACTION_PRESSED && events[1].value == 1.0f && events[1].element_id == 0x00090001);
     FS_CHECK(events[2].type == FREESTICK_EVENT_BUTTON_UP && events[2].action == FREESTICK_ACTION_RELEASED);
+    FS_CHECK(events[2].value == 0.0f && events[2].previous_value == 1.0f);
     FS_CHECK(events[3].input == FREESTICK_INPUT_DPAD_UP);
     FS_CHECK(events[4].type == FREESTICK_EVENT_MOVE && events[4].input == FREESTICK_INPUT_LEFT_TRIGGER);
+    FS_CHECK(events[4].value == 1.0f);
     FS_CHECK(events[5].type == FREESTICK_EVENT_DISCONNECTED && events[5].sequence == 6);
     FS_CHECK(events[1].observed_ns >= events[0].observed_ns && events[0].observed_ns <= freestick_now_ns());
     FS_CHECK(events[1].source_time == FREESTICK_TIME_UNAVAILABLE);
     FS_CHECK(fixture.read().empty());
+}
+
+FS_TEST(c_values)
+{
+    // Buttons and triggers are 0 to 1, whatever range the element has.
+    Fixture fixture;
+    const idNumber id = fixture.manager.connect(LogitechVendorID, LogitechGamepadF310, f310);
+    const idNumber hat = fixture.manager.connect(UnknownVendor, UnknownProduct, {{HatElement, 0, 7}, {ButtonElement1, 0, 1}});
+    fixture.manager.addMapping(UnknownVendor, UnknownProduct, HatElement, 0, 0, DPadUp, FSInputPressed);
+    fixture.manager.addMapping(UnknownVendor, UnknownProduct, HatElement, 2, 2, DPadRight, FSInputPressed);
+    fixture.read();
+    fixture.manager.send(id, 0x00010032, 255);
+    fixture.manager.send(id, 0x00010032, 0);
+    fixture.manager.send(hat, HatElement, 0);
+    fixture.manager.send(hat, HatElement, 2);
+    fixture.manager.send(hat, ButtonElement1, 1); // no mapping
+    fixture.manager.send(hat, ButtonElement1, 0);
+    std::vector<freestick_event> events = fixture.read();
+    const float expected[] = {1, 0, 1, 1, 1, 0};
+    FS_CHECK(events.size() == 6);
+    for (size_t index = 0; index < events.size(); ++index)
+        FS_CHECK(events[index].value == expected[index]);
+    FS_CHECK(events[1].input == FREESTICK_INPUT_LEFT_TRIGGER && events[1].previous_value == 1.0f);
+    FS_CHECK(events[2].input == FREESTICK_INPUT_DPAD_UP && events[3].input == FREESTICK_INPUT_DPAD_RIGHT);
+    FS_CHECK(events[5].type == FREESTICK_EVENT_UNKNOWN_INPUT);
+}
+
+namespace
+{
+    // A controller of an API whose buttons report how hard they are pressed
+    // and whose triggers are 0 to 1, as Apple Game Controller.
+    class PressureManager : public TestManager
+    {
+        class Joystick : public TestJoystick
+        {
+        public:
+            explicit Joystick(idNumber id) : TestJoystick(id, UnknownVendor, UnknownProduct, true, true) {}
+            void describe(FSDeviceCapabilities & capabilities) const override
+            {
+                TestJoystick::describe(capabilities);
+                capabilities.api = FSInputAPIGameController;
+            }
+        };
+    public:
+        idNumber plug()
+        {
+            const idNumber id = getNextID();
+            addDevice(new Joystick(id));
+            return id;
+        }
+        void report(idNumber id, FSDeviceInput input, FSEventAction action, float value)
+        {
+            inputOnDeviceChangedWithNormilzedValues((FS_isTrigger(input)) ? FS_TRIGGER_EVENT : FS_BUTTON_EVENT, action,
+                                                    input, id, 1, value, value);
+        }
+    };
+}
+
+FS_TEST(c_button_pressure)
+{
+    PressureManager manager;
+    manager.init();
+    freestick_options options = {sizeof(freestick_options), FREESTICK_C_VERSION, 0, 0, 0};
+    freestick_context * context = NULL;
+    FS_CHECK(freestick_c::createWithManager(&options, &manager, &context) == FREESTICK_OK);
+    const idNumber id = manager.plug();
+    struct Step { FSEventAction action; float value; uint32_t type, eventAction, stateAction; } steps[] = {
+        // Touched before Apple counts it as pressed: the core then never sends FSInputPressed.
+        {FSInputRest, 0.1f, FREESTICK_EVENT_MOVE, FREESTICK_ACTION_CHANGED, FREESTICK_ACTION_RELEASED},
+        {FSInputChanged, 0.5f, FREESTICK_EVENT_BUTTON_DOWN, FREESTICK_ACTION_PRESSED, FREESTICK_ACTION_PRESSED},
+        {FSInputChanged, 0.75f, FREESTICK_EVENT_MOVE, FREESTICK_ACTION_CHANGED, FREESTICK_ACTION_PRESSED},
+        {FSInputChanged, 0.75f, 0, 0, FREESTICK_ACTION_PRESSED},
+        {FSInputChanged, 1.0f, FREESTICK_EVENT_MOVE, FREESTICK_ACTION_CHANGED, FREESTICK_ACTION_PRESSED},
+        {FSInputRest, 0.0f, FREESTICK_EVENT_BUTTON_UP, FREESTICK_ACTION_RELEASED, FREESTICK_ACTION_RELEASED},
+        {FSInputPressed, 0.25f, FREESTICK_EVENT_BUTTON_DOWN, FREESTICK_ACTION_PRESSED, FREESTICK_ACTION_PRESSED},
+        {FSInputRest, 0.0f, FREESTICK_EVENT_BUTTON_UP, FREESTICK_ACTION_RELEASED, FREESTICK_ACTION_RELEASED}};
+    freestick_event events[8];
+    uint32_t count = 0;
+    FS_CHECK(freestick_read_events(context, events, 8, sizeof(events[0]), &count) == FREESTICK_OK && count == 1);
+    float before = 0;
+    for (const Step & step : steps)
+    {
+        manager.report(id, ButtonA, step.action, step.value);
+        FS_CHECK(freestick_read_events(context, events, 8, sizeof(events[0]), &count) == FREESTICK_OK);
+        FS_CHECK(count == (step.type != 0 ? 1u : 0u));
+        if (count == 1)
+            FS_CHECK(events[0].type == step.type && events[0].action == step.eventAction &&
+                     events[0].value == step.value && events[0].previous_value == before);
+        before = step.value;
+        freestick_input_state states[8];
+        FS_CHECK(freestick_get_input_states(context, id, states, 8, sizeof(states[0]), &count) == FREESTICK_OK && count >= 1);
+        FS_CHECK(states[0].input == FREESTICK_INPUT_A && states[0].action == step.stateAction && states[0].value == step.value);
+    }
+    manager.report(id, Trigger1, FSInputChanged, 0.25f);
+    FS_CHECK(freestick_read_events(context, events, 8, sizeof(events[0]), &count) == FREESTICK_OK && count == 1);
+    FS_CHECK(events[0].type == FREESTICK_EVENT_MOVE && events[0].value == 0.25f);
+    freestick_destroy(context);
 }
 
 FS_TEST(c_contexts_one_after_another)

@@ -17,7 +17,7 @@ FreeStick powers the controller support in the GameSalad engine. It has no depen
 - **Hat switches become a D-pad.** Many HID controllers report their D-pad as a single hat switch value. FreeStick turns it into `DPadUp`, `DPadDown`, `DPadLeft` and `DPadRight` with separate press and release events.
 - **Automatic dead zones.** Each stick learns its resting range when the controller connects, so a stick that rests slightly off-centre still reads as centred, with no per-controller tuning.
 - **Hot-plug at any time.** Controllers can connect and disconnect while the application runs; each connection gets its own device ID and a connect or disconnect event.
-- **Named inputs:** shoulders, triggers, sticks, stick buttons, D-pad, Start, Select and Home, with normalized values, through one listener interface on every platform.
+- **Named inputs:** shoulders, triggers, sticks, stick buttons, D-pad, Start, Select and Home, with normalized values (-1 to 1), through one listener interface on every platform.
 - **Built-in mappings** for [many controllers](#tested-controllers), and [community mappings](#controllers-without-a-built-in-mapping) for about a thousand more.
 - **Rumble** where the platform and controller support it.
 - **Small and portable:** C++11, built with CMake, no third-party libraries.
@@ -144,6 +144,21 @@ target_link_libraries(MyApp PRIVATE FreeStick::FreeStick)
 ```
 
 Then `#include "freestick.h"`. The test harness, tests and examples are not built when FreeStick is included this way; set `FREESTICK_BUILD_HARNESS`, `FREESTICK_BUILD_TESTS` or `FREESTICK_BUILD_EXAMPLES` to change that. FreeStick builds as a static library, except on Android, where it is a shared library.
+
+### Upgrading from 0.0.5
+
+C++ code written for 0.0.5 builds without changes; recompile it with the new headers. The listener interface, the input names and their numbers, and the range of values are the same, including the pressure Game Controller reports for buttons (0 to 1). What an application can notice:
+
+| Since | Platform | Change |
+|---|---|---|
+| 1.0.0 | Android | `getNewInputValue()` was reversed for buttons, -1 pressed and 1 released. It is now 1 pressed and -1 released. D-pads read as an axis are 1 pressed and 0 released, as before (in 1.0.0, -1 released). `onButtonDown` and `onButtonUp` are the same. |
+| 1.0.0 | Android | `getControlID()` is different for sticks, triggers and D-pads read as an axis, so that it no longer matches a key code. |
+| 1.0.0 | Android | Use the `FreestickDeviceManager.java` of the same version. The methods your activity calls are the same. |
+| 1.0.0 | iOS, macOS | The Home button reaches the application, where the system allows it. |
+| 1.0.0 | macOS | Controllers Game Controller knows only as generic HID devices are read through IOKit HID: their triggers rest at -1 and their released buttons are -1, not 0. |
+| 1.1.0 | macOS | Many controllers without a built-in mapping now get [named inputs](#controllers-without-a-built-in-mapping) instead of `onUnknownChanged`. Call `setFallbackMappings(FSFallbackNone)` to keep the old behaviour. |
+| 1.1.0 | macOS, Windows | Dead zones: a stick that is moved while it connects no longer gets a wrong one. |
+| 1.1.0 | macOS, Windows | HVG Twin PS2 adapter: `ButtonX` and `ButtonY` were swapped. |
 
 ## Controller mappings
 

@@ -78,8 +78,10 @@ inputs, mapping source, vibration support, …) and `get_elements(device_id)`
 **Browsers.** `can_request_controller()` and `request_controller()`: see
 [Web](#web).
 
-**Values.** Buttons are 1 when pressed. Sticks are -1 to 1. Triggers are 1
-when fully pressed and -1 or 0 at rest, depending on the platform.
+**Values.** Sticks are -1 (left, up) to 1. Triggers are 0 at rest to 1 fully
+pressed. Buttons are 0 when released and 1 when pressed; on Apple devices, a
+pressure-sensitive button reports how hard it is pressed, between 0 and 1. The
+changes arrive as `input_moved`.
 
 **Identity.** A device ID can be given to another controller after the first
 disconnects; the `connection` number in `get_controller()` is never reused.

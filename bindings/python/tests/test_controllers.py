@@ -75,6 +75,11 @@ class ControllersTest(unittest.TestCase):
         self.assertEqual((press.value, press.element_id, press.sequence), (1.0, BUTTON1, 2))
         self.assertTrue(release.is_release)
 
+        # A released button, a pressed and a resting trigger.
+        self.send(device_id, Z_AXIS, 255)
+        self.send(device_id, Z_AXIS, 0)
+        self.assertEqual([release.value] + [e.value for e in self.freestick.read_events()], [0.0, 1.0, 0.0])
+
         self.hooks.freestick_test_disconnect(self.connected.pop())
         (event,) = self.freestick.read_events()
         self.assertIsInstance(event, ControllerDisconnected)

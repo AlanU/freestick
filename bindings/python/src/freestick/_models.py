@@ -59,10 +59,10 @@ class InputChanged(ControllerEvent):
 
     input: ControllerInput
     action: InputAction
-    #: FreeStick's normalized value. Buttons are 1 when pressed; at rest
-    #: backends differ (0 or -1), so use ``action``. Sticks are -1 to 1.
-    #: Triggers are 1 when fully pressed and -1 or 0 at rest, depending on the
-    #: backend.
+    #: The input's value. Sticks are -1 (left, up) to 1. Triggers are 0 at rest
+    #: to 1 fully pressed. Buttons are 0 when released and 1 when pressed; on
+    #: Apple devices, a pressure-sensitive button reports how hard it is
+    #: pressed, between 0 and 1.
     value: float
     previous_value: float
     element_id: int  #: the element that changed

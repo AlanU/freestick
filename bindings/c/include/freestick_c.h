@@ -219,7 +219,7 @@ enum freestick_event_type {
     FREESTICK_EVENT_DISCONNECTED = 2,
     FREESTICK_EVENT_BUTTON_DOWN = 3,
     FREESTICK_EVENT_BUTTON_UP = 4,
-    FREESTICK_EVENT_MOVE = 5,          /* an axis or analog trigger */
+    FREESTICK_EVENT_MOVE = 5,          /* an axis, an analog trigger, or a button's changed pressure */
     FREESTICK_EVENT_UNKNOWN_INPUT = 6, /* an element without a mapping */
     FREESTICK_EVENT_RAW_INPUT = 7,     /* an element value before mapping (see freestick_set_raw_input) */
     FREESTICK_EVENT_OVERFLOW = 8       /* events were lost: re-read the controller list */
@@ -278,9 +278,10 @@ typedef struct freestick_event {
     uint32_t element_id;     /* the element that changed; 0 for connections and overflow */
     int32_t input;           /* freestick_input */
     uint32_t action;         /* freestick_action */
-    float value;             /* FreeStick's normalized value: buttons 1 when pressed (use action);
-                                sticks -1..1; triggers 1 fully pressed, -1 or 0 at rest by backend */
-    float previous_value;
+    float value;             /* sticks -1 (left, up)..1; triggers 0 (at rest)..1; buttons 0 released and
+                                1 pressed, or in between where the platform reports how hard a button is
+                                pressed (Apple Game Controller); an axis without a mapping -1..1 */
+    float previous_value;    /* the input's value before this event; 0 when it had not reported */
     int32_t raw_value;       /* the element's value before mapping (raw input events) */
     int32_t raw_minimum;     /* the element's range (raw input events) */
     int32_t raw_maximum;
@@ -342,7 +343,7 @@ typedef struct freestick_input_state {
                                 reported since this context saw the controller connect */
     int64_t observed_ns;     /* observed_ns of that event */
     int32_t input;           /* freestick_input */
-    uint32_t action;         /* freestick_action of that event */
+    uint32_t action;         /* a button: pressed (while it is held) or released; else changed */
     float value;             /* value of that event */
     uint32_t element_id;     /* the element that changed it */
 } freestick_input_state;

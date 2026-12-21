@@ -69,9 +69,9 @@ freestick.Vibrate(id, weak: 0.3f, strong: 0.8f, TimeSpan.FromSeconds(0.5));
 [examples/Monitor](https://github.com/AlanU/freestick/tree/master/bindings/dotnet/examples/Monitor)
 shows them all.
 
-**Values.** Buttons are 1 when pressed; a released button's value depends on
-the backend, so use `IsPress` and `IsRelease`. Sticks are -1 to 1. Triggers are
-1 when fully pressed and -1 or 0 at rest, depending on the backend.
+**Values.** Sticks are -1 (left, up) to 1. Triggers are 0 at rest to 1 fully
+pressed. Buttons are 0 when released and 1 when pressed; on Apple devices, a
+pressure-sensitive button reports how hard it is pressed, between 0 and 1.
 
 **Identity.** A device ID can be given to another controller after the first
 disconnects; `Connection` is never reused.

@@ -214,11 +214,12 @@ if(FREESTICK_BUILD_TESTS)
         "${_tests_dir}/FSListenerTests.cpp"
         "${_tests_dir}/FSMappingProviderTests.cpp"
         "${_tests_dir}/FSMappingTests.cpp"
+        "${_tests_dir}/FSNormalizationTests.cpp"
         "${_tests_dir}/FSRawInputTests.cpp"
     )
     target_link_libraries(FreeStickTests PRIVATE FreeStickExampleExtension)
     # One CTest test per group of tests (the test name prefix).
-    foreach(_group capabilities example extension fallback listener mapping provider raw)
+    foreach(_group capabilities example extension fallback listener mapping normalized provider raw)
         add_test(NAME FreeStick.${_group} COMMAND FreeStickTests ${_group}_)
     endforeach()
 endif()

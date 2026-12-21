@@ -204,6 +204,9 @@ struct freestick_context : public IFSJoystickListener, public IFSRawInputListene
     {
         uint32_t connection = 0;
         std::vector<freestick_input_state> inputs;
+        // Values the core passes on as 0 to 1, where it otherwise uses -1 to 1.
+        bool pressure = false;     // buttons, which report how hard they are pressed
+        bool zeroTriggers = false; // triggers
     };
     std::map<uint32_t, DeviceState> devices;
     uint32_t connections = 0;
@@ -220,6 +223,11 @@ struct freestick_context : public IFSJoystickListener, public IFSRawInputListene
             DeviceState & state = devices[deviceID];
             state.connection = ++connections;
             state.inputs.assign(inputSlots, freestick_input_state());
+            FSDeviceCapabilities device;
+            const bool known = manager->getDeviceCapabilities(deviceID, device);
+            state.pressure = known && device.api == FSInputAPIGameController;
+            state.zeroTriggers = state.pressure || (known && device.api == FSInputAPIWebGamepad &&
+                                                    device.mappingSource == FSMappingPlatform);
             return &state;
         }
         catch (...)
@@ -249,27 +257,60 @@ struct freestick_context : public IFSJoystickListener, public IFSRawInputListene
         return &event;
     }
 
+    // The C API's value: 0 to 1 for buttons and triggers, on every backend.
+    static float cValue(const DeviceState * state, FSDeviceInput input, FSEventAction action, bool button, float value)
+    {
+        const float half = (value + 1.0f) / 2.0f;
+        if (button)
+        {
+            if (state != NULL && state->pressure)
+                return value > 0.0f ? value : 0.0f;
+            // A D-pad direction from a hat has the hat's value: go by the action.
+            return action == FSInputRest ? 0.0f : action == FSInputPressed ? 1.0f : half;
+        }
+        if (FS_isTrigger(input))
+            return state != NULL && state->zeroTriggers ? value : half;
+        return input == Unknown_Button ? half : value;
+    }
+
     void pushInput(uint32_t type, FSDeviceInputEvent & input)
     {
         const uint32_t deviceID = input.getDeviceID();
         DeviceState * state = deviceState(deviceID, false);
-        freestick_event * event = push(type, deviceID);
         const int32_t code = freestick_c::cInput(input.getInputType());
         const FSEventAction action = input.getEventAction();
-        const uint32_t cAction = action == FSInputRest ? FREESTICK_ACTION_RELEASED
-                               : action == FSInputPressed ? FREESTICK_ACTION_PRESSED
-                               : FREESTICK_ACTION_CHANGED;
         const uint32_t elementID = static_cast<uint32_t>(input.getControlID());
-        // The state is kept also when the event itself is lost.
-        if (state != NULL && code > FREESTICK_INPUT_NONE && code < inputSlots)
+        const bool button = type == FREESTICK_EVENT_BUTTON_DOWN || type == FREESTICK_EVENT_BUTTON_UP;
+        const float value = cValue(state, input.getInputType(), action, button, input.getNewInputValue());
+        freestick_input_state * current =
+            state != NULL && code > FREESTICK_INPUT_NONE && code < inputSlots ? &state->inputs[code] : NULL;
+        uint32_t cAction = action == FSInputRest ? FREESTICK_ACTION_RELEASED
+                         : action == FSInputPressed ? FREESTICK_ACTION_PRESSED
+                         : FREESTICK_ACTION_CHANGED;
+        uint32_t stateAction = cAction;
+        if (button && current != NULL && (action == FSInputChanged || state->pressure))
         {
-            freestick_input_state & current = state->inputs[code];
-            current.sequence = sequence;
-            current.observed_ns = event != NULL ? event->observed_ns : freestick_now_ns();
-            current.input = code;
-            current.action = cAction;
-            current.value = input.getNewInputValue();
-            current.element_id = elementID;
+            // A button that reports its pressure: one press and one release,
+            // with moves for the changes in between.
+            const bool held = current->action == FREESTICK_ACTION_PRESSED;
+            const bool down = action != FSInputRest && value > 0.0f;
+            if (down == held && value == current->value)
+                return;
+            type = down == held ? FREESTICK_EVENT_MOVE : down ? FREESTICK_EVENT_BUTTON_DOWN : FREESTICK_EVENT_BUTTON_UP;
+            stateAction = down ? FREESTICK_ACTION_PRESSED : FREESTICK_ACTION_RELEASED;
+            cAction = down == held ? static_cast<uint32_t>(FREESTICK_ACTION_CHANGED) : stateAction;
+        }
+        const float previous = current != NULL ? current->value : 0.0f;
+        freestick_event * event = push(type, deviceID);
+        // The state is kept also when the event itself is lost.
+        if (current != NULL)
+        {
+            current->sequence = sequence;
+            current->observed_ns = event != NULL ? event->observed_ns : freestick_now_ns();
+            current->input = code;
+            current->action = stateAction;
+            current->value = value;
+            current->element_id = elementID;
         }
         if (event == NULL)
             return;
@@ -277,8 +318,8 @@ struct freestick_context : public IFSJoystickListener, public IFSRawInputListene
         event->element_id = elementID;
         event->input = code;
         event->action = cAction;
-        event->value = input.getNewInputValue();
-        event->previous_value = input.getOldInputValue();
+        event->value = value;
+        event->previous_value = previous;
         copySourceTime(input.getSourceTimestamp(), *event);
     }
 

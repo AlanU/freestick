@@ -107,10 +107,12 @@ and prints button presses.
   (`source_time` tells whether the platform reported the time or FreeStick
   polled it). Times on different clocks do not compare, so FreeStick does not
   report a latency.
-- **Values.** Buttons are 1 when pressed; a released button's value depends on
-  the backend, so use `action`. Sticks are -1 to 1. Triggers are 1 when fully
-  pressed and -1 or 0 at rest, depending on the backend. Each stick learns its
-  resting dead zone in the moments after it connects.
+- **Values.** Sticks are -1 (left, up) to 1. Triggers are 0 at rest to 1 fully
+  pressed. Buttons are 0 when released and 1 when pressed; on Apple devices, a
+  pressure-sensitive button reports how hard it is pressed, between 0 and 1.
+  The C++ library's own values differ: there, triggers and buttons are -1 at
+  rest on most platforms. Each stick learns its resting dead zone in the first
+  second or so after it connects, and most backends report 0 for it until then.
 
 ## Versions and compatibility
 

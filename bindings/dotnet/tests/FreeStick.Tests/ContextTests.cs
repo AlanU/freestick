@@ -94,6 +94,7 @@ public sealed class ContextTests : IDisposable
         Assert.True(events[0].IsPress && events[0].IsMapped && !events[0].IsRelease);
         Assert.Equal((1f, Button1, 2ul), (events[0].Value, events[0].ElementId, events[0].Sequence));
         Assert.True(events[1].IsRelease);
+        Assert.Equal((0f, 1f), (events[1].Value, events[1].PreviousValue));
 
         Hooks.Disconnect(id);
         _connected.Clear();

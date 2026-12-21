@@ -202,8 +202,7 @@ bool FSHIDAndroidJoysickDeviceManager::gamepadWasUpdatedFromJINBridge(int device
 // direction per device. A new direction first releases the held one (left to
 // right without passing through 0 used to leave left pressed), and a repeated
 // value is ignored (every stick movement re-sends the hat value, which used to
-// push the same direction again). Releasing reports 0 and pressing 1, in the
-// 0..1 range used for D-pad keys.
+// push the same direction again). A pressed direction is 1 and a released one 0.
 bool FSHIDAndroidJoysickDeviceManager::updateHat(int deviceid,int code,float value,minMaxNumber min,minMaxNumber max)
 {
     const idNumber joystickID = _androidIDToIDMap[deviceid];
@@ -222,12 +221,12 @@ bool FSHIDAndroidJoysickDeviceManager::updateHat(int deviceid,int code,float val
     {
         const FSDeviceInput released = held;
         held = Unknown;
-        inputOnDeviceChanged(FS_BUTTON_EVENT,FSInputRest,released,joystickID,elementID,0,1,0,1);
+        inputOnDeviceChangedWithNormilzedValues(FS_BUTTON_EVENT,FSInputRest,released,joystickID,elementID,0,1);
     }
     if(direction != Unknown)
     {
         held = direction;
-        inputOnDeviceChanged(FS_BUTTON_EVENT,FSInputPressed,direction,joystickID,elementID,1,0,0,1);
+        inputOnDeviceChangedWithNormilzedValues(FS_BUTTON_EVENT,FSInputPressed,direction,joystickID,elementID,1,0);
     }
     return true;
 }

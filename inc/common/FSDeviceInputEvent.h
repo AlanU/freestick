@@ -45,6 +45,14 @@ namespace freestick {
     public:
         FSDeviceInputEvent(FreeStickEventType eventType,FSEventAction eventAction,unsigned int timeStamp,idNumber deviceID,unsigned int controlID,float oldValue,float newValue,FSDeviceInput inputType) ;
         float getOldInputValue()const { return _oldValue;}
+        /// The control's value, from MIN_EVENT_VALUE to MAX_EVENT_VALUE. A
+        /// stick is -1 (left, up) to 1. A trigger is 1 fully pressed and -1 at
+        /// rest, or usually 0 at rest through Apple Game Controller and
+        /// browsers' Gamepad API. Buttons are normally 1 when pressed, and -1
+        /// or 0 when released, but Apple Game Controller reports how hard a
+        /// pressure-sensitive button is pressed, from 0 to 1, and a D-pad
+        /// direction read from a hat switch can have any value: use
+        /// getEventAction().
         float getNewInputValue()const { return _newValue;}
         int getControlID()const { return _controlID;}
         FSDeviceInput getInputType() const { return _inputType;}
