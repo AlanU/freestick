@@ -31,8 +31,8 @@ about the controller and where that information comes from.
 | Platform | Reads controllers through | Notes |
 | --- | --- | --- |
 | Android | Android input devices | The app's Activity must forward controller input (below). |
-| iOS | GameController | Controllers are not available in the simulator. |
-| macOS | IOHID and GameController | |
+| iOS | Game Controller | Controllers are not available in the simulator. |
+| macOS | IOKit HID and Game Controller | |
 | Windows | XInput and DirectInput | Builds; not yet tested with controllers. |
 | Web | WebHID and the Gamepad API | A WebAssembly module, included in the package. |
 
@@ -42,8 +42,8 @@ What each platform reports differs, and FreeStick says so instead of
 guessing: `ControllerInfo` gives the source of every value
 (`InfoSource`), and a value a platform does not report is
 `InfoSource.unknown`. For example, the browser's Gamepad API and Apple's
-GameController framework report processed values, not the controller's raw
-reports, and GameController reports no raw values at all.
+Game Controller framework report processed values, not the controller's raw
+reports, and Game Controller reports no raw values at all.
 
 ## Getting started
 

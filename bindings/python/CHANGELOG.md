@@ -3,5 +3,4 @@
 ## 0.1.0 (unreleased)
 
 First version: controllers, events, capabilities, input states, raw input,
-mappings and rumble, on macOS and Windows. Linux (alpha): HID controllers
-through hidraw and other joysticks through evdev, with `ControllerApi.HIDRAW` and `ControllerApi.EVDEV`.
+mappings and rumble, on macOS, Windows and Linux (hidraw and evdev).

@@ -33,9 +33,9 @@ func _process(delta: float) -> void:
 
 | Platform | Controllers through | Notes |
 | --- | --- | --- |
-| macOS 12 or later (Apple silicon and Intel) | IOHID and GameController | |
+| macOS 12 or later (Apple silicon and Intel) | IOKit HID and Game Controller | |
 | Windows (x86-64 and ARM64) | XInput and DirectInput | Not yet tested with controllers in Godot. |
-| Linux (x86-64 and ARM64) | None yet | The addon builds, loads and runs, but **finds no controllers**: FreeStick's Linux backend is not finished. |
+| Linux (x86-64 and ARM64) | hidraw and evdev | Not yet tested with controllers in Godot. |
 | Android, iOS, web | — | Not supported by the addon yet. |
 
 Godot 4.3 or later.

@@ -29,9 +29,9 @@ while (true)
 
 | Platform | Controllers through | Notes |
 | --- | --- | --- |
-| macOS 12 or later (Apple silicon and Intel) | IOHID and GameController | Use FreeStick from the main thread. |
+| macOS 12 or later (Apple silicon and Intel) | IOKit HID and Game Controller | Use FreeStick from the main thread. |
 | Windows (x64, x86, ARM64) | XInput and DirectInput | Not yet tested with controllers from .NET. |
-| Linux (x64 and ARM64) | None yet | The package loads and runs, but **finds no controllers**: FreeStick's Linux backend is not finished. |
+| Linux (x64 and ARM64) | hidraw and evdev | Not yet tested with controllers from .NET. |
 
 .NET 8 or later. The package has no dependencies and works with trimming and
 native AOT. Unity and Godot are not supported through this package.

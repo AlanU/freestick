@@ -8,11 +8,11 @@ FreeStick reads game controllers with one API on every supported platform. It re
 
 FreeStick powers the controller support in the GameSalad engine. It has no dependencies beyond the platform SDK and is licensed under the [zlib license](#license).
 
-> **Status:** macOS, iOS, tvOS, Android, Windows and the web are stable. Linux is in alpha.
+> **Status:** macOS, iOS, tvOS, Android, Windows, Linux and the web are stable.
 
 ## Features
 
-- **Several controller APIs at once, one device list.** Most platforms have more than one way to read controllers, and each sees different ones. FreeStick runs them side by side: IOHID and GameController on macOS, XInput and DirectInput on Windows, WebHID and the Gamepad API in browsers. A modern Xbox or PlayStation controller and an older USB gamepad work together, through the same callbacks.
+- **Several controller APIs at once, one device list.** Most platforms have more than one way to read controllers, and each sees different ones. FreeStick runs them side by side: IOKit HID and Game Controller on macOS, XInput and DirectInput on Windows, hidraw and evdev on Linux, WebHID and the Gamepad API in browsers. A modern Xbox or PlayStation controller and an older USB gamepad work together, through the same callbacks.
 - **Standardized face buttons.** Face buttons are named by position, not by their printed label: the bottom button is always `ButtonA`, the right `ButtonB`, the left `ButtonX` and the top `ButtonY`. PlayStation Cross and Xbox A both arrive as `ButtonA`, so one control scheme fits every controller.
 - **Hat switches become a D-pad.** Many HID controllers report their D-pad as a single hat switch value. FreeStick turns it into `DPadUp`, `DPadDown`, `DPadLeft` and `DPadRight` with separate press and release events.
 - **Automatic dead zones.** Each stick learns its resting range when the controller connects, so a stick that rests slightly off-centre still reads as centred, with no per-controller tuning.
@@ -26,14 +26,16 @@ FreeStick powers the controller support in the GameSalad engine. It has no depen
 
 | Platform | Controller APIs | Status |
 |---|---|---|
-| macOS | IOHID (HID controllers), GameController (MFi controllers) | Stable |
-| iOS, tvOS | GameController (MFi controllers) | Stable |
+| macOS | IOKit HID (HID controllers), Game Controller (MFi controllers) | Stable |
+| iOS, tvOS | Game Controller (MFi controllers) | Stable |
 | Android, Fire TV | Android input devices, through a Java/JNI bridge | Stable |
 | Windows | XInput and DirectInput | Stable |
 | Web (WebAssembly) | WebHID and the Gamepad API, built with Emscripten | Stable |
-| Linux | hidraw (HID game controllers; the same HID decoding as WebHID; needs read access to `/dev/hidraw*`: see build/CMake/README.md) and evdev for every other joystick (wired Xbox controllers, HID controllers without hidraw access) | Alpha |
+| Linux | hidraw (HID controllers) and evdev (wired Xbox controllers, and HID controllers without hidraw access) | Stable |
 
 On any other platform FreeStick builds with a NULL backend, so code that uses it still compiles and runs, without controllers.
+
+On Linux, controllers work without any setup through evdev. For everything a HID controller reports (its raw values and HID usages), FreeStick reads `/dev/hidraw*`, which the user needs permission for: install your distribution's `steam-devices` package, or add a udev rule as [build/CMake/README.md](build/CMake/README.md) shows.
 
 ## Languages and engines
 
@@ -147,11 +149,11 @@ Then `#include "freestick.h"`. The test harness, tests and examples are not buil
 
 HID controllers report numbered elements, not named buttons. FreeStick identifies each element as `(usage page << 16) | usage` and looks it up in the mapping for the controller's vendor and product ID: element `0x90001` (Button 1) might be `ButtonA` on one controller and `ButtonX` on another. Elements without a mapping are still reported, as unknown inputs with their raw values.
 
-On the HID backends (macOS IOHID and WebHID), add or replace mappings at runtime with `FSUSBDeviceManager::addMapping` (single elements or value ranges, such as hat switch positions) and `removeMappings`; connected controllers pick up the change straight away.
+On the HID backends (macOS IOKit HID, Linux hidraw and WebHID), add or replace mappings at runtime with `FSUSBDeviceManager::addMapping` (single elements or value ranges, such as hat switch positions) and `removeMappings`; connected controllers pick up the change straight away.
 
 ### Controllers without a built-in mapping
 
-When neither the application, FreeStick, the platform nor a mapping provider has a mapping for a HID controller (macOS IOHID and WebHID), FreeStick tries two more things:
+When neither the application, FreeStick, the platform nor a mapping provider has a mapping for a HID controller (macOS IOKit HID, Linux hidraw and WebHID), FreeStick tries two more things:
 
 1. **The community list.** FreeStick includes a list of about a thousand controllers made from [SDL_GameControllerDB](https://github.com/mdqinc/SDL_GameControllerDB), the mapping database SDL games use, filtered and converted to FreeStick's form. FreeStick has not tested these controllers. Where entries for one controller disagree about a button, that button is left unmapped. An entry that names a button, stick or hat switch the connected controller does not have is not used.
 2. **The controller's own description.** For a controller on no list, FreeStick maps only the controls whose meaning is certain enough: a hat switch or D-pad buttons, the X and Y axes as the left stick when the D-pad is somewhere else, Start, Select, Home and main menu buttons by their HID usages, and an accelerator and brake as triggers. Not used with WebHID, where the browser's own gamepad already has these.
@@ -197,8 +199,8 @@ The built-in HID mappings describe each controller's own HID reports as macOS se
 Every device manager implements `IFSDeviceManager` (`Interfaces/IFSDeviceManager.h`), so code that works with controllers can be written once for every platform. Beyond the listener interface it offers:
 
 - **Capabilities.** `getDeviceCapabilities` and `getElementCapabilities` report what FreeStick knows about a connected controller: its controller API, vendor and product ID, names, buttons, axes, hats and triggers, each element's range and HID usage, the inputs it is mapped to, rumble support, and where the mapping comes from. Every piece of information says where it came from (`FSInfoSource`: the device, the platform, a mapping, or a stand-in value such as the IDs XInput does not give). Nothing is guessed: what a platform does not report is `FSInfoUnknown`.
-- **Raw input.** An `IFSRawInputListener` receives element values as the backend reads them, before mapping, dead zones and normalization, with the element's range and the platform's input time where it is known. IOHID, WebHID and DirectInput report device values; XInput and the browser's Gamepad API report values their platform processed; GameController and Android report no raw values.
-- **Mapping providers.** An `IFSMappingProvider` supplies a mapping for a controller FreeStick has none for. FreeStick resolves a controller's mapping in this order: a mapping the application added with `addMapping`, then a built-in mapping or the platform's own (GameController, XInput, Android, the browser's standard layout), then the registered providers in order, then the [community list and the controller's own description](#controllers-without-a-built-in-mapping), and otherwise no mapping, with elements reported as unknown inputs. `getMappingSource` tells which applied.
+- **Raw input.** An `IFSRawInputListener` receives element values as the backend reads them, before mapping, dead zones and normalization, with the element's range and the platform's input time where it is known. IOKit HID, hidraw, WebHID and DirectInput report device values; evdev reports the kernel driver's values; XInput and the browser's Gamepad API report values their platform processed; Game Controller and Android report no raw values.
+- **Mapping providers.** An `IFSMappingProvider` supplies a mapping for a controller FreeStick has none for. FreeStick resolves a controller's mapping in this order: a mapping the application added with `addMapping`, then a built-in mapping or the platform's own (Game Controller, XInput, Android, Linux's gamepad drivers, the browser's standard layout), then the registered providers in order, then the [community list and the controller's own description](#controllers-without-a-built-in-mapping), and otherwise no mapping, with elements reported as unknown inputs. `getMappingSource` tells which applied.
 - **Extensions.** An `IFSExtension` packages listeners and providers: the manager calls its `attach` when it is added with `addExtension` and its `detach` when it is removed or the manager is destroyed. Extensions are compiled in (no plug-in loading) and checked against `FREESTICK_EXTENSION_INTERFACE_VERSION`.
 
 A manager belongs to the thread that calls `init()` and `update()`; every call and callback happens on that thread, and FreeStick takes no locks. [examples/extension](examples/extension) is a small extension that prints each controller's capabilities and counts its input.
@@ -250,6 +252,11 @@ Pages must be served over HTTPS or from `localhost`. Linking requirements are in
 - Game Elements Recoil
 - Gtron Retro USB Super Classic Controller
 - Gravis GamePad Pro (USB)
+
+**Linux**
+
+- Logitech F310 (XInput and DirectInput modes)
+- Xbox Series X|S (USB), with rumble
 
 **Android**
 

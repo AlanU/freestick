@@ -3,8 +3,7 @@
 - First preview: controller discovery, identification, capabilities, input
   events, raw input, mappings and rumble on Android, iOS, macOS and the web,
   through the FreeStick C API 1.0. Windows build files are included but not
-  yet tested. Linux (alpha): hidraw and evdev (`ControllerApi.hidRaw`,
-  `ControllerApi.evdev`).
+  yet tested.
 - Connection numbers on events and controller information, and the current
   state of every named input (`FreeStick.inputStates`).
 - Mappings for controllers FreeStick does not know: a community list

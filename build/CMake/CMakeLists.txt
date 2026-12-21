@@ -133,7 +133,7 @@ elseif(EMSCRIPTEN)
                                             "SHELL:--post-js \"${_gamepad_glue}\"")
     set_property(TARGET FreeStick APPEND PROPERTY INTERFACE_LINK_DEPENDS "${_webhid_glue}" "${_gamepad_glue}")
 elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-    # HID game controllers through hidraw, other joysticks through evdev (alpha).
+    # HID game controllers through hidraw, other joysticks through evdev.
     target_sources(FreeStick PRIVATE
         "${FREESTICK_ROOT}/src/USB/platform/Linux/FSLinuxHIDJoystick.cpp"
         "${FREESTICK_ROOT}/src/USB/platform/Linux/FSLinuxHIDJoystickDeviceManager.cpp"

@@ -25,9 +25,9 @@ with FreeStick() as freestick:
 
 | Platform | Controllers through | Notes |
 | --- | --- | --- |
-| macOS 12 or later (Apple silicon and Intel) | IOHID and GameController | Use FreeStick from the main thread. |
+| macOS 12 or later (Apple silicon and Intel) | IOKit HID and Game Controller | Use FreeStick from the main thread. |
 | Windows | XInput and DirectInput | Not yet tested with controllers from Python. |
-| Linux (x86-64 and ARM64) | None yet | The package builds, loads and runs, but **finds no controllers**: FreeStick's Linux backend is not finished. |
+| Linux (x86-64 and ARM64) | hidraw and evdev | Not yet tested with controllers from Python. |
 
 Python 3.11 or later. The package has no dependencies.
 

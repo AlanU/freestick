@@ -32,17 +32,17 @@ wheels and the Godot addon include libraries built from them.
 
 | Platform | C API | Flutter | .NET | Python | Godot |
 | --- | --- | --- | --- | --- | --- |
-| macOS | IOHID and GameController | Yes | Yes (universal) | Yes (universal) | Yes (universal) |
-| iOS | GameController (no controller input in the simulator) | Yes | No | No | No |
+| macOS | IOKit HID and Game Controller | Yes | Yes (universal) | Yes (universal) | Yes (universal) |
+| iOS | Game Controller (no controller input in the simulator) | Yes | No | No | No |
 | Android | Android input devices (the app forwards input from its Activity) | Yes | No | No | No |
 | Windows | XInput and DirectInput | Builds; not yet tested with controllers | x64, x86, ARM64; not yet tested with controllers | x64, x86, ARM64; not yet tested with controllers | x64, ARM64; not yet tested with controllers |
 | Web | WebHID and the Gamepad API (browser module) | Yes | No | No | No |
-| tvOS | GameController | No | No | No | No |
-| Linux | hidraw and evdev (alpha; hidraw needs a udev rule for `/dev/hidraw*`) | No | x64, ARM64: not yet tested with the hidraw backend | x64, ARM64: not yet tested with the hidraw backend | x64, ARM64: not yet tested with the hidraw backend |
+| tvOS | Game Controller | No | No | No | No |
+| Linux | hidraw and evdev | No | x64, ARM64; not yet tested with controllers | x64, ARM64; not yet tested with controllers | x64, ARM64; not yet tested with controllers |
 
-On Linux the .NET package, the Python wheels and the Godot addon build, load
-and run, so a program can ship for Linux now, but they find no controllers
-until FreeStick's Linux backend is finished.
+On Linux, reading a HID controller through hidraw needs permission for
+`/dev/hidraw*` ([build/CMake/README.md](../build/CMake/README.md)). Without it,
+the controller is read through evdev, with less detail.
 
 Programs without a frame loop (console programs, scripts) call
 `freestick_wait` (in Python `wait()`, in .NET `Wait()`), which returns when

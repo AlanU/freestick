@@ -15,7 +15,7 @@ configuration. Use a compatible C++ toolchain and runtime for your application.
 | --- | --- |
 | macos-universal | Static, arm64 + x86_64, deployment target macOS 12. Link Foundation, GameController, CoreHaptics, CoreFoundation, IOKit and ForceFeedback frameworks. |
 | windows-x64, windows-x86, windows-arm64 | Static, MSVC 2022 for x64, 32-bit x86 or ARM64, Release `/MD` runtime. Link xinput, dinput8, dxguid, user32, ole32, oleaut32 and comctl32. Use a compatible Visual C++ redistributable. |
-| linux-x64 | Static, Ubuntu 22.04 GCC/libstdc++. **hidraw backend (alpha): HID game controllers; needs a udev rule for `/dev/hidraw*` access (see README.md).** |
+| linux-x64 | Static, Ubuntu 22.04 GCC/libstdc++. Reads controllers through hidraw and evdev; hidraw needs permission for `/dev/hidraw*` (see the Linux part of `build/CMake/README.md` in the FreeStick repository). |
 | android-* | Shared, NDK 27.2.12479018, API 28+, named ABI, shared libc++. Package both `.so` files in that ABI's `jniLibs` directory; avoid conflicting copies of libc++ from other dependencies. Include/adapt `android/java` in the Android host app and initialize its existing Activity bridge. This is not an AAR or APK. |
 | ios-arm64 | Static, physical iOS devices, deployment target iOS 15. Link Foundation, GameController and CoreHaptics. |
 | ios-simulator-universal | Static, arm64 + x86_64 simulator, deployment target iOS 15. Same frameworks as iOS device. Existing FreeStick headers select the NULL backend in the simulator. |
