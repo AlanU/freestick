@@ -16,6 +16,7 @@ Features:
 Fixes:
   A listener that stopped listening and listened again before the next event (or a new listener at the same address) no longer loses its events
   A stick moved in the first moments after connecting no longer ends up inside its own dead zone
+  A stick that is held or already moving when a controller first reports no longer gets its dead zone in the wrong place: it always covers the middle of the range
   The dead zone of an axis with a negative minimum starts around the middle of its range
 
 1.0.0

@@ -222,24 +222,18 @@ void FSUSBJoyStickInputElement::calibrate(physicalValueNumber currentValue, minM
     // Combined triggers rest in the middle, like a stick axis.
     if(FS_isAxis(deviceType) || FS_isCombinedTriggers(deviceType))
    {
-        if(! (currentValue == _elementMin || currentValue == _elementMax))
-        {
-           _deadZoneMax =  (currentValue < _elementMax) ?    currentValue :  _elementMax;
-           _deadZoneMin =  (currentValue > _elementMin) ?    currentValue :  _elementMin;
-        }
-        else
-        {
-                _deadZoneMax =static_cast<minMaxNumber>((static_cast<int64_t>(_elementMin)+_elementMax)/2);
-                _deadZoneMin =_deadZoneMax;
-        }
-        if(_deadZoneMin > _deadZoneMax)
-        {
-           minMaxNumber temp = _deadZoneMax;
-           _deadZoneMax = _deadZoneMin ;
-           _deadZoneMin = temp;
-        }
-
+        const minMaxNumber middle = static_cast<minMaxNumber>((static_cast<int64_t>(_elementMin)+_elementMax)/2);
         minMaxNumber precent = static_cast<minMaxNumber>(( (float)(_elementMax + std::abs(_elementMin) ) )*_calibrationOffsetPrecent);
+
+        // The first value may come from a stick that is already moving: some
+        // controllers report nothing until something changes. Cover the middle
+        // as well as that value, and only the middle when the value is too far
+        // away for a stick at rest.
+        const int64_t offset = static_cast<int64_t>(currentValue)-middle;
+        const int64_t furthestRest = static_cast<int64_t>(precent)+precent/2;
+        const minMaxNumber rest = (offset >= -furthestRest && offset <= furthestRest) ? currentValue : middle;
+        _deadZoneMin = rest < middle ? rest : middle;
+        _deadZoneMax = rest > middle ? rest : middle;
 
         _deadZoneMax= _elementMax < _deadZoneMax+precent ?  _deadZoneMax :_deadZoneMax + precent ;
         _deadZoneMin = _elementMin > _deadZoneMin-precent ? _deadZoneMin : _deadZoneMin - precent;

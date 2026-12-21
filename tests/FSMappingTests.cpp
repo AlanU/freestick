@@ -79,13 +79,14 @@ FS_TEST(mapping_dead_zone_follows_changes)
     FS_CHECK(element.getDeadZoneMin() == 45 && element.getDeadZoneMax() == 55);
     manager.removeMappings(vendor, product);
     FS_CHECK(!element.getNeedsDeadZone());
-    // Mapped as an axis after it reported a value: around that value.
-    element.setValue(80);
+    // Mapped as an axis after it reported a value: around that value and the
+    // middle.
+    element.setValue(56);
     manager.addMapping(vendor, product, testElement, 0, 100, YAxis, FSInputChanged);
     FS_CHECK(element.getNeedsDeadZone());
-    FS_CHECK(element.getDeadZoneMin() == 75 && element.getDeadZoneMax() == 85);
+    FS_CHECK(element.getDeadZoneMin() == 45 && element.getDeadZoneMax() == 61);
     manager.addMapping(vendor, product, testElement, 0, 100, XAxis, FSInputChanged);
-    FS_CHECK(element.getDeadZoneMin() == 75 && element.getDeadZoneMax() == 85);
+    FS_CHECK(element.getDeadZoneMin() == 45 && element.getDeadZoneMax() == 61);
     manager.removeMappings(vendor, product);
     manager.addMapping(vendor, product, testElement, 0, 100, DPadUp, FSInputPressed);
     FS_CHECK(!element.getNeedsDeadZone());
@@ -109,6 +110,29 @@ FS_TEST(dead_zone_starts_in_the_middle_of_the_range)
     }
 }
 
+FS_TEST(dead_zone_covers_the_first_value_and_the_middle)
+{
+    // The first value may come from a stick that is already moving, so the
+    // dead zone always has its whole margin around the middle (127) as well.
+    struct { minMaxNumber min, max, first, deadMin, deadMax; } cases[] = {
+        {0, 255, 135, 115, 147}, {0, 255, 120, 108, 139}, {0, 255, 127, 115, 139},
+        // The furthest a stick rests from the middle...
+        {0, 255, 145, 115, 157}, {0, 255, 109, 97, 139},
+        // ...and sticks held when the controller connected.
+        {0, 255, 146, 115, 139}, {0, 255, 200, 115, 139}, {0, 255, 1, 115, 139}, {0, 255, 255, 115, 139},
+        {-32768, 32767, 2000, -3276, 5276}, {-32768, 32767, -20000, -3276, 3276}};
+    for (const auto & test : cases)
+    {
+        TestManager manager;
+        manager.init();
+        manager.addMapping(vendor, product, testElement, test.min, test.max, XAxis, FSInputChanged);
+        const idNumber id = manager.connect(vendor, product, {{testElement, test.min, test.max}});
+        FSUSBJoyStickInputElement & element = manager.element(id, testElement);
+        element.recalibrate(test.first, test.min, test.max);
+        FS_CHECK(element.getDeadZoneMin() == test.deadMin && element.getDeadZoneMax() == test.deadMax);
+    }
+}
+
 FS_TEST(dead_zone_does_not_learn_a_moved_stick)
 {
     TestManager manager;
@@ -117,7 +141,7 @@ FS_TEST(dead_zone_does_not_learn_a_moved_stick)
     const idNumber id = manager.connect(vendor, product, {{testElement, 0, 255}});
     FSUSBJoyStickInputElement & element = manager.element(id, testElement);
     element.recalibrate(128, 0, 255);
-    FS_CHECK(element.getDeadZoneMin() == 116 && element.getDeadZoneMax() == 140);
+    FS_CHECK(element.getDeadZoneMin() == 115 && element.getDeadZoneMax() == 140);
     // Jitter around the resting value right after connecting widens it...
     manager.send(id, testElement, 142);
     manager.send(id, testElement, 113);
