@@ -4,4 +4,20 @@ config_version=5
 
 config/name="FreeStick demo"
 run/main_scene="res://demo.tscn"
+config/icon="res://icon.svg"
 config/features=PackedStringArray("4.3")
+
+[display]
+
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+textures/vram_compression/import_etc2_astc=true
+
+[editor_plugins]
+
+enabled=PackedStringArray("res://addons/freestick/plugin.cfg")

@@ -1,0 +1,4 @@
+{
+	global: freestick_godot_init; Java_org_freestick_*;
+	local: *;
+};

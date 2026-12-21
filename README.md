@@ -48,7 +48,7 @@ On Linux, controllers work without any setup through evdev. For everything a HID
 | Python | [bindings/python](bindings/python) | `freestick` (PyPI, not published yet) | [monitor.py](bindings/python/examples/monitor.py) | Preview |
 | Godot 4 | [bindings/godot](bindings/godot) | addon (Asset Library, not published yet) | [demo project](bindings/godot/project) | Preview |
 
-Platform support differs by binding: for example, .NET, Python and Godot run on macOS, Windows and Linux, and Flutter also on iOS, Android and the web. [bindings/README.md](bindings/README.md) has the full table and which FreeStick version each binding includes.
+Platform support differs by binding: for example, .NET and Python run on macOS, Windows and Linux, and Flutter and Godot also on iOS, Android and the web. [bindings/README.md](bindings/README.md) has the full table and which FreeStick version each binding includes.
 
 ## Quick start
 

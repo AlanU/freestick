@@ -1,0 +1,3 @@
+// Written by the CMake build from freestick_webhid.js and freestick_gamepad.js.
+static const char webGlue[] = R"freestick(@FREESTICK_WEBHID_GLUE@
+@FREESTICK_GAMEPAD_GLUE@)freestick";

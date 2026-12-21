@@ -16,7 +16,7 @@
 		        jump()
 		[/codeblock]
 		[b]Note:[/b] FreeStick reads controllers itself, alongside Godot's own [Input]. It does not drive Godot's input actions ([InputMap]).
-		[b]Note:[/b] Supported on macOS and Windows. Linux builds load and run but do not find controllers yet. Android, iOS and the web are not supported by this extension yet.
+		[b]Note:[/b] Supported on macOS, Windows, Linux, Android, iOS and the web. A web export needs [b]Extensions Support[/b], and an Android export the FreeStick plugin: see the addon's README.
 	</description>
 	<tutorials>
 	</tutorials>
@@ -42,6 +42,12 @@
 			<param index="6" name="action" type="int" enum="FreeStick.InputAction" default="2" />
 			<description>
 				Maps the values [param minimum] to [param maximum] of an element to [param input]: [constant ACTION_CHANGED] for an axis or trigger, [constant ACTION_PRESSED] for a hat position, [constant ACTION_RELEASED] for a hat's rest position. See [method add_button_mapping].
+			</description>
+		</method>
+		<method name="can_request_controller" qualifiers="const">
+			<return type="bool" />
+			<description>
+				[code]true[/code] when the platform shows the player a list of controllers to allow, with [method request_controller]: in browsers with WebHID (Chrome and Edge on computers). Elsewhere controllers need no permission.
 			</description>
 		</method>
 		<method name="get_controller">
@@ -115,6 +121,13 @@
 				Removes every mapping of this vendor and product ID, FreeStick's built-in ones included.
 			</description>
 		</method>
+		<method name="request_controller">
+			<return type="int" enum="Error" />
+			<description>
+				Shows the browser's list of controllers, so that FreeStick reads the chosen one directly (WebHID), with raw values and every control. Without it, browsers still give the controller's standard controls once the player presses a button. Call it from a button press or key press: browsers refuse otherwise. The browser remembers what the player allowed.
+				[signal controller_request_finished] follows when this returns [constant OK]. Returns [constant ERR_UNAVAILABLE] where [method can_request_controller] is [code]false[/code], and [constant ERR_BUSY] while a request is open.
+			</description>
+		</method>
 		<method name="rumble">
 			<return type="int" enum="Error" />
 			<param index="0" name="device_id" type="int" />
@@ -164,6 +177,12 @@
 			<param index="0" name="device_id" type="int" />
 			<description>
 				A controller disconnected. Its ID can be given to a controller that connects later; the [code]connection[/code] number from [method get_controller] is never reused.
+			</description>
+		</signal>
+		<signal name="controller_request_finished">
+			<param index="0" name="count" type="int" />
+			<description>
+				The browser's list opened by [method request_controller] has closed. [param count] is the number of controllers allowed: [code]0[/code] when the player chose none or the browser refused. [signal controller_connected] follows for a new controller.
 			</description>
 		</signal>
 		<signal name="events_lost">
@@ -432,6 +451,15 @@
 		</constant>
 		<constant name="API_DIRECTINPUT" value="4" enum="ControllerApi">
 			Windows DirectInput.
+		</constant>
+		<constant name="API_ANDROID" value="5" enum="ControllerApi">
+			Android InputDevice.
+		</constant>
+		<constant name="API_WEBHID" value="6" enum="ControllerApi">
+			WebHID, in a browser: the controller's own reports.
+		</constant>
+		<constant name="API_WEB_GAMEPAD" value="7" enum="ControllerApi">
+			The browser's Gamepad API: values the browser has processed.
 		</constant>
 		<constant name="API_HIDRAW" value="8" enum="ControllerApi">
 			Linux hidraw.

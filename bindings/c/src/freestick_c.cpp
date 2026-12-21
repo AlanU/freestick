@@ -434,7 +434,7 @@ namespace
 }
 
 freestick_status freestick_c::createWithManager(const freestick_options * options, IFSDeviceManager * manager,
-                                                freestick_context ** out_context)
+                                                freestick_context ** out_context, bool anyThread)
 {
     if (out_context == NULL)
         return FREESTICK_ERROR_INVALID_ARGUMENT;
@@ -457,7 +457,7 @@ freestick_status freestick_c::createWithManager(const freestick_options * option
     }
     if (capacity > maximumEventCapacity)
         return FREESTICK_ERROR_INVALID_ARGUMENT;
-    if (manager == NULL && !onPlatformInputThread())
+    if (manager == NULL && !anyThread && !onPlatformInputThread())
         return FREESTICK_ERROR_WRONG_THREAD;
     freestick_context * context = new (std::nothrow) freestick_context(capacity, manager);
     if (context == NULL)

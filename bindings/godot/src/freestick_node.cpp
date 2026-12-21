@@ -9,11 +9,20 @@
 #include <cstdint>
 #include <vector>
 
+#ifdef WEB_ENABLED
+#include <emscripten.h>
+#endif
+
 using namespace godot;
 
 #ifdef FREESTICK_GODOT_TESTS
 extern "C" freestick_status freestick_test_create(const freestick_options *options, freestick_context **out_context);
 #define FREESTICK_GODOT_CREATE freestick_test_create
+#elif defined(ANDROID_ENABLED)
+#include <freestick_c_internal.h>
+// Godot runs scripts on its render thread; the addon's Android plugin brings
+// all of FreeStick's input there.
+#define FREESTICK_GODOT_CREATE(m_options, r_context) freestick_c::createWithManager(m_options, nullptr, r_context, true)
 #else
 #define FREESTICK_GODOT_CREATE freestick_create
 #endif
@@ -68,6 +77,23 @@ PackedInt32Array to_array(const int32_t *p_inputs, uint32_t p_count) {
 	return array;
 }
 
+#ifdef WEB_ENABLED
+// The browser answers a request for a controller some frames later, possibly
+// after the node that asked is gone.
+enum { NO_REQUEST = -2, REQUEST_OPEN = -1 }; // or the number of controllers chosen
+int browser_request = NO_REQUEST;
+#endif
+
+#ifdef ANDROID_ENABLED
+// The addon's Android plugin passes Android's input on while a node runs.
+int running_nodes = 0;
+
+Object *android_plugin() {
+	Engine *engine = Engine::get_singleton();
+	return engine->has_singleton("FreeStickAndroid") ? engine->get_singleton("FreeStickAndroid") : nullptr;
+}
+#endif
+
 } // namespace
 
 FreeStick::FreeStick() {
@@ -109,6 +135,18 @@ void FreeStick::start() {
 			(automatic_mappings ? 0 : FREESTICK_FALLBACK_AUTOMATIC);
 	const freestick_status status = FREESTICK_GODOT_CREATE(&options, &context);
 	ERR_FAIL_COND_MSG(status != FREESTICK_OK, vformat("FreeStick could not start: %s.", freestick_status_name(status)));
+#ifdef WEB_ENABLED
+	// Controllers the player allowed on an earlier visit.
+	EM_ASM({ if (Module['freestickWebHID']) Module['freestickWebHID']['start'](); });
+#endif
+#ifdef ANDROID_ENABLED
+	running_nodes++;
+	if (Object *plugin = android_plugin()) {
+		plugin->call("attach");
+	} else {
+		ERR_PRINT("FreeStick finds no controllers: export with Gradle and the FreeStick plugin enabled (see the addon's README).");
+	}
+#endif
 	set_process_internal(true);
 }
 
@@ -116,6 +154,13 @@ void FreeStick::stop() {
 	if (context == nullptr) {
 		return;
 	}
+#ifdef ANDROID_ENABLED
+	if (--running_nodes == 0) {
+		if (Object *plugin = android_plugin()) {
+			plugin->call("detach");
+		}
+	}
+#endif
 	freestick_destroy(context);
 	context = nullptr;
 	set_process_internal(false);
@@ -125,6 +170,16 @@ void FreeStick::process_events() {
 	if (context == nullptr) {
 		return;
 	}
+#ifdef WEB_ENABLED
+	if (browser_request >= 0) {
+		const int count = browser_request;
+		browser_request = NO_REQUEST;
+		emit_signal("controller_request_finished", count);
+		if (context == nullptr) {
+			return;
+		}
+	}
+#endif
 	freestick_update(context);
 	freestick_event events[64];
 	uint32_t count = 64;
@@ -194,6 +249,36 @@ void FreeStick::set_community_mappings(bool p_enabled) {
 void FreeStick::set_automatic_mappings(bool p_enabled) {
 	ERR_FAIL_COND_MSG(context != nullptr, "Set automatic_mappings before the FreeStick node enters the tree.");
 	automatic_mappings = p_enabled;
+}
+
+bool FreeStick::can_request_controller() const {
+#ifdef WEB_ENABLED
+	return context != nullptr && EM_ASM_INT({
+		return Module['freestickWebHID'] && Module['freestickWebHID']['supported'] ? 1 : 0;
+	}) != 0;
+#else
+	return false;
+#endif
+}
+
+Error FreeStick::request_controller() {
+	ERR_FAIL_NULL_V_MSG(context, ERR_UNCONFIGURED, "The FreeStick node is not in the tree.");
+	if (!can_request_controller()) {
+		return ERR_UNAVAILABLE;
+	}
+#ifdef WEB_ENABLED
+	if (browser_request != NO_REQUEST) {
+		return ERR_BUSY;
+	}
+	browser_request = REQUEST_OPEN;
+	EM_ASM({
+		Module['freestickWebHID']['requestDevice']().catch(function (error) {
+			console.warn('FreeStick: the browser did not ask for a controller: ' + error);
+			return 0;
+		}).then(function (count) { HEAP32[$0 >> 2] = count; });
+	}, &browser_request);
+#endif
+	return OK;
 }
 
 PackedInt32Array FreeStick::get_device_ids() {
@@ -391,6 +476,8 @@ void FreeStick::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("set_automatic_mappings", "enabled"), &FreeStick::set_automatic_mappings);
 	ClassDB::bind_method(D_METHOD("is_automatic_mappings"), &FreeStick::is_automatic_mappings);
 	ClassDB::bind_method(D_METHOD("is_running"), &FreeStick::is_running);
+	ClassDB::bind_method(D_METHOD("can_request_controller"), &FreeStick::can_request_controller);
+	ClassDB::bind_method(D_METHOD("request_controller"), &FreeStick::request_controller);
 	ClassDB::bind_method(D_METHOD("get_device_ids"), &FreeStick::get_device_ids);
 	ClassDB::bind_method(D_METHOD("get_controller", "device_id"), &FreeStick::get_controller);
 	ClassDB::bind_method(D_METHOD("get_elements", "device_id"), &FreeStick::get_elements);
@@ -424,6 +511,7 @@ void FreeStick::_bind_methods() {
 	ADD_SIGNAL(MethodInfo("raw_input_changed", device, PropertyInfo(Variant::INT, "element_id"), PropertyInfo(Variant::INT, "value"),
 			PropertyInfo(Variant::INT, "minimum"), PropertyInfo(Variant::INT, "maximum")));
 	ADD_SIGNAL(MethodInfo("events_lost", PropertyInfo(Variant::INT, "count")));
+	ADD_SIGNAL(MethodInfo("controller_request_finished", PropertyInfo(Variant::INT, "count")));
 
 	BIND_ENUM_CONSTANT(INPUT_NONE);
 	BIND_ENUM_CONSTANT(INPUT_A);
@@ -498,6 +586,9 @@ void FreeStick::_bind_methods() {
 	BIND_ENUM_CONSTANT(API_GAME_CONTROLLER);
 	BIND_ENUM_CONSTANT(API_XINPUT);
 	BIND_ENUM_CONSTANT(API_DIRECTINPUT);
+	BIND_ENUM_CONSTANT(API_ANDROID);
+	BIND_ENUM_CONSTANT(API_WEBHID);
+	BIND_ENUM_CONSTANT(API_WEB_GAMEPAD);
 	BIND_ENUM_CONSTANT(API_HIDRAW);
 	BIND_ENUM_CONSTANT(API_EVDEV);
 	BIND_BITFIELD_FLAG(VIBRATION_STRENGTH);

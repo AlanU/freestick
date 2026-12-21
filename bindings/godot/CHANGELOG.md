@@ -8,4 +8,9 @@
   vibration.
 - macOS (universal), Windows (x86-64, ARM64) and Linux (x86-64, ARM64; hidraw
   and evdev).
+- Web exports, through WebHID and the browser's Gamepad API, with and without
+  thread support. `request_controller` shows the browser's list of
+  controllers (`can_request_controller`, `controller_request_finished`).
+- iOS (device and simulator libraries) and Android (an export plugin and a
+  Godot Android plugin; no Activity of your own needed).
 - Godot 4.3 or newer.

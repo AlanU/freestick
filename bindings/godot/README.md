@@ -31,12 +31,14 @@ func _process(delta: float) -> void:
 
 ## Platforms
 
-| Platform | Controllers through | Notes |
+| Platform | Controllers through | Tested in Godot |
 | --- | --- | --- |
-| macOS 12 or later (Apple silicon and Intel) | IOKit HID and Game Controller | |
-| Windows (x86-64 and ARM64) | XInput and DirectInput | Not yet tested with controllers in Godot. |
-| Linux (x86-64 and ARM64) | hidraw and evdev | Not yet tested with controllers in Godot. |
-| Android, iOS, web | — | Not supported by the addon yet. |
+| macOS 12 or later (Apple silicon and Intel) | IOKit HID and Game Controller | Editor and exported app; no controllers yet |
+| Windows (x86-64 and ARM64) | XInput and DirectInput | Builds; not run in Godot yet |
+| Linux (x86-64 and ARM64) | hidraw and evdev | Loads; no controllers yet |
+| Web | WebHID and the browser's Gamepad API | Chrome, with simulated controllers |
+| Android 7 or later (ARM and x86) | InputDevice | Emulator (ARM64), with a virtual controller |
+| iOS 14 or later | Game Controller | Exports and builds; not run on a device yet |
 
 Godot 4.3 or later.
 
@@ -45,6 +47,9 @@ Godot 4.3 or later.
 Not in the Asset Library yet. Build the addon (see Development), then copy
 `project/addons/freestick` into your project's `addons/` folder, or unpack the
 ZIP file `tool/package.py --zip` writes into your project.
+
+Copying the folder is enough for computers, browsers and iOS. For Android,
+also turn on the FreeStick plugin (see [Exporting](#exporting)).
 
 ## Using it
 
@@ -70,6 +75,9 @@ inputs, mapping source, vibration support, …) and `get_elements(device_id)`
 (every button, axis and hat, with range and HID usage). The editor's help
 (search for FreeStick) lists every key and constant.
 
+**Browsers.** `can_request_controller()` and `request_controller()`: see
+[Web](#web).
+
 **Values.** Buttons are 1 when pressed. Sticks are -1 to 1. Triggers are 1
 when fully pressed and -1 or 0 at rest, depending on the platform.
 
@@ -86,6 +94,87 @@ disconnected is not an error: `get_controller()` returns an empty Dictionary.
 FreeStick reads controllers itself; Godot's `Input` keeps working alongside
 it. FreeStick does not drive Godot's input actions (`InputMap`): use its
 signals, or call `Input.parse_input_event()` from them if you want actions.
+
+A controller that also moves the focus of Godot's user interface comes from
+Godot, not FreeStick: Godot's `ui_*` actions have controller buttons by
+default. Remove those events from the input map, or set the controls'
+`focus_mode` to none, when a game handles the controller through FreeStick.
+
+## Exporting
+
+The demo in `project/` has a preset for each platform. The addon's libraries
+are added to exports without further steps, except as described here.
+
+### Web
+
+In the export preset, turn on **Extensions Support**. Leave **Thread Support**
+off unless you need it: without it the exported game needs no special server
+settings, and any static host that serves HTTPS works, GitHub Pages included.
+With thread support, the server must send these headers, which GitHub Pages
+cannot (Firebase Hosting and others can):
+
+```
+Cross-Origin-Opener-Policy: same-origin
+Cross-Origin-Embedder-Policy: require-corp
+```
+
+Upload every file of the export, including `libfreestick.web.….wasm`, and
+serve `.wasm` files as `application/wasm`. A Content Security Policy must
+allow `'unsafe-eval'`, which Godot needs for any extension.
+
+FreeStick reads controllers in two ways:
+
+- **Gamepad API**, in every browser. The browser shows a controller only after
+  the player presses a button on it, and gives processed values.
+- **WebHID**, in Chrome and Edge on computers. The controller's own reports:
+  raw values and every control. The player must allow the controller once:
+
+```gdscript
+func _ready() -> void:
+	$AllowButton.visible = controllers.can_request_controller()
+
+func _on_allow_button_pressed() -> void:
+	controllers.request_controller()
+```
+
+Browsers show the list only in answer to a click or key press, so call it from
+one. A controller found both ways is reported once. WebHID and vibration need
+HTTPS or `localhost`. Use one `FreeStick` node at a time in a browser: a second
+one takes the controllers over from the first.
+
+### Android
+
+Turn on the FreeStick plugin (Project > Project Settings > Plugins), install
+the Android build template (Project > Install Android Build Template) and turn
+on **Use Gradle Build** in the export preset. The plugin adds a small library
+that passes controller input on to FreeStick; your game needs no Activity of
+its own, and Godot still receives the same input. It asks for the `VIBRATE`
+permission.
+
+### iOS
+
+The addon has an XCFramework, which Godot adds to the Xcode project. Xcode
+signs it with your app. Godot's own export template (4.7) has no library for
+the simulator of Apple silicon Macs, so test on a device.
+
+### Computers
+
+Exported macOS apps signed ad hoc need **Disable Library Validation**, as with
+any extension. On Linux, HID controllers need read access to `/dev/hidraw*`
+for full detail, which Steam's udev rules give; without it FreeStick uses
+evdev. Never run a game as root for this. The Linux libraries need the C
+library of Ubuntu 24.04 (glibc 2.39) or newer.
+
+## Troubleshooting
+
+- *"FreeStick could not start"*, or the `FreeStick` class is unknown: the
+  library for this platform is missing from `addons/freestick/bin`.
+- *Web: the class is unknown.* Extensions Support is off in the preset.
+- *Web: no controller.* Press a button on it with the page in front.
+- *Web: `unknown dylink.0 subsection` in the console.* Harmless: the addon was
+  built with a newer Emscripten than Godot.
+- *Android: "FreeStick finds no controllers".* The plugin or the Gradle build
+  is off.
 
 ## Controllers FreeStick does not know
 
@@ -129,13 +218,30 @@ godot --headless --path bindings/godot/tests --script test_freestick.gd
 godot --headless --path bindings/godot/project --import
 godot --headless --path bindings/godot/project --script check.gd
 
+# The libraries for other platforms, built on this computer: with Emscripten
+# active; with ANDROID_HOME, an NDK and a JDK; on a Mac.
+python3 bindings/godot/tool/package.py --build --platform web
+python3 bindings/godot/tool/package.py --build --platform android
+python3 bindings/godot/tool/package.py --build --platform ios
+
+# A web export of the demo, in headless Chrome with simulated controllers.
+godot --headless --path bindings/godot/project --export-release Web export/web/index.html
+node bindings/godot/tests/web/test_web.mjs bindings/godot/project/export/web
+
 # The addon ZIP file, in bindings/godot/dist (nothing is published). --check
 # requires every platform: add libraries built on other computers with --from.
 python3 bindings/godot/tool/package.py --build --zip
 ```
 
 `project/` is also a small demo: open it in Godot and run it to see what your
-controllers report.
+controllers report. In a browser, serve the export over HTTP and open it on
+`localhost`; opening the file does not work.
+
+The web library is an Emscripten side module that contains FreeStick's browser
+code and its own C++ library, so that one build works with Godot 4.3 and later
+whichever Emscripten built Godot (4.3 and 4.7.2 are tested). The Android library
+runs on Godot's render thread; `android/` has the plugin that brings input
+there.
 
 Licence: zlib, as FreeStick. The libraries include godot-cpp (MIT); the addon
 carries its notice.

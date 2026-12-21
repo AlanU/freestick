@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.freestick.godot">
+    <uses-sdk android:minSdkVersion="24" />
+    <!-- Controller vibration. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <application>
+        <!-- How Godot finds the plugin. -->
+        <meta-data
+            android:name="org.godotengine.plugin.v2.FreeStickAndroid"
+            android:value="org.freestick.godot.FreeStickPlugin" />
+    </application>
+</manifest>

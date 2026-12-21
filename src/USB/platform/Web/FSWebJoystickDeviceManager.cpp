@@ -27,11 +27,17 @@
 #include "USB/platform/Web/FSWebJoystickDeviceManager.h"
 #include "USB/platform/Web/FSWebHIDJoystickDeviceManager.h"
 #include "USB/platform/Web/FSWebGamepadJoystickDeviceManager.h"
+#ifdef FREESTICK_WEB_SIDE_MODULE
+#include "FSWebSideModule.h"
+#endif
 
 using namespace freestick;
 
 FSWebJoystickDeviceManager::FSWebJoystickDeviceManager()
 {
+#ifdef FREESTICK_WEB_SIDE_MODULE
+    installWebGlue();
+#endif
     FSWebHIDJoystickDeviceManager * hid = new FSWebHIDJoystickDeviceManager;
     FSWebGamepadJoystickDeviceManager * gamepads = new FSWebGamepadJoystickDeviceManager;
     gamepads->setHIDManager(hid);

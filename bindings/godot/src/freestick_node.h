@@ -103,6 +103,9 @@ public:
 		API_GAME_CONTROLLER = FREESTICK_API_GAME_CONTROLLER,
 		API_XINPUT = FREESTICK_API_XINPUT,
 		API_DIRECTINPUT = FREESTICK_API_DIRECTINPUT,
+		API_ANDROID = FREESTICK_API_ANDROID,
+		API_WEBHID = FREESTICK_API_WEBHID,
+		API_WEB_GAMEPAD = FREESTICK_API_WEB_GAMEPAD,
 		API_HIDRAW = FREESTICK_API_HIDRAW,
 		API_EVDEV = FREESTICK_API_EVDEV,
 	};
@@ -127,6 +130,8 @@ public:
 	bool is_automatic_mappings() const { return automatic_mappings; }
 
 	bool is_running() const { return context != nullptr; }
+	bool can_request_controller() const;
+	godot::Error request_controller();
 	godot::PackedInt32Array get_device_ids();
 	godot::Dictionary get_controller(int64_t p_device_id);
 	godot::TypedArray<godot::Dictionary> get_elements(int64_t p_device_id);

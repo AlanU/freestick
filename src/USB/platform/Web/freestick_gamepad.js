@@ -10,6 +10,8 @@
      poll()           reads every gamepad and reports connections,
                       disconnections and changed values to the backend
                       (FSWebGamepadJoystickDeviceManager::update calls it)
+     announceAll()    makes the next poll report every connected gamepad
+                      again (the backend calls this when it is initialized)
      vibrate(handle, milliseconds, weak, strong)
                       rumbles a controller (vibrationActuator, where the
                       browser has it); 0 milliseconds stops it. weak and
@@ -126,6 +128,7 @@
   Module['freestickGamepad'] = {
     'supported': pads,
     'poll': poll,
+    'announceAll': function () { tracked.clear(); },
     'parseId': parseId,
     'vibrate': function (handle, milliseconds, weak, strong) {
       var pad = padFor(handle);

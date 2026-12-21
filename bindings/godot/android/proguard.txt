@@ -1,0 +1,3 @@
+# The FreeStick library implements FreestickDeviceManager's native methods by
+# name and calls back into the class by name.
+-keep class org.freestick.** { *; }

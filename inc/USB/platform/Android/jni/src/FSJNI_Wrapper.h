@@ -98,7 +98,7 @@ public:
 // Altered (2026-12): the deregister methods were empty, so a destroyed manager
 // kept receiving callbacks; they now remove the listener, and
 // deregisterDeviceWasUpdated was added. Registering twice is ignored.
-// All calls happen on the Android main thread (no locking).
+// All calls happen on one thread, normally the Android main thread (no locking).
 class JNIBridge
 {
     public:

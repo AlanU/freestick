@@ -47,7 +47,8 @@ namespace
     // Altered (2026-12): callbacks are dispatched by index over the live lists.
     // A listener deregistered during a dispatch is set to null and removed when
     // the outermost dispatch ends, so dispatch never calls a removed listener,
-    // never locks and never allocates. All calls are on the Android main thread.
+    // never locks and never allocates. All calls are on one thread,
+    // normally the Android main thread.
     int dispatchDepth = 0;
     bool needsCompaction = false;
 
@@ -250,7 +251,7 @@ void JNIBridge::setJavaManager(JNIEnv * env, jobject manager)
 bool JNIBridge::vibrate(int hidDeviceID, float weakMotor, float strongMotor, unsigned int durationMilliseconds)
 {
     JNIEnv * env = nullptr;
-    // Only on a thread Java already knows (FreeStick runs on the main thread).
+    // Only on a thread Java already knows (normally the main thread).
     if(_managerClass == nullptr || _jvm->GetEnv(reinterpret_cast<void**>(&env), JNI_VERSION_1_6) != JNI_OK)
         return false;
     jvalue args[4];

@@ -33,10 +33,10 @@ wheels and the Godot addon include libraries built from them.
 | Platform | C API | Flutter | .NET | Python | Godot |
 | --- | --- | --- | --- | --- | --- |
 | macOS | IOKit HID and Game Controller | Yes | Yes (universal) | Yes (universal) | Yes (universal) |
-| iOS | Game Controller (no controller input in the simulator) | Yes | No | No | No |
-| Android | Android input devices (the app forwards input from its Activity) | Yes | No | No | No |
+| iOS | Game Controller (no controller input in the simulator) | Yes | No | No | Builds; not run on a device yet |
+| Android | Android input devices (the app forwards input from its Activity) | Yes | No | No | Yes; tested in the emulator only |
 | Windows | XInput and DirectInput | Builds; not yet tested with controllers | x64, x86, ARM64; not yet tested with controllers | x64, x86, ARM64; not yet tested with controllers | x64, ARM64; not yet tested with controllers |
-| Web | WebHID and the Gamepad API (browser module) | Yes | No | No | No |
+| Web | WebHID and the Gamepad API (browser module) | Yes | No | No | Yes; tested with simulated controllers only |
 | tvOS | Game Controller | No | No | No | No |
 | Linux | hidraw and evdev | No | x64, ARM64; not yet tested with controllers | x64, ARM64; not yet tested with controllers | x64, ARM64; not yet tested with controllers |
 

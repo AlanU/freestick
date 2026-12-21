@@ -9,3 +9,7 @@
 .godot/
 *.import
 *.uid
+
+# Godot's Android build template and local exports
+/project/android/
+/project/export/

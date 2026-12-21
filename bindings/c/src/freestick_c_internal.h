@@ -35,7 +35,9 @@ namespace freestick_c
     bool coreInput(int32_t input, freestick::FSDeviceInput & core);
     uint32_t cSource(freestick::FSInfoSource source);
     /// freestick_create with a manager the caller owns and has initialized
-    /// (tests); null creates the platform's manager.
+    /// (tests); null creates the platform's manager. anyThread skips the check
+    /// for the platform's input thread, for a host that brings all input to
+    /// this thread itself, as FreeStick for Godot does on Android.
     freestick_status createWithManager(const freestick_options * options, freestick::IFSDeviceManager * manager,
-                                       freestick_context ** out_context);
+                                       freestick_context ** out_context, bool anyThread = false);
 }

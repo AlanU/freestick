@@ -475,9 +475,93 @@ jobs:
           path: bindings/godot/project/addons/freestick/
           if-no-files-found: error
 
+  godot-web:
+    name: Godot web
+    needs: changes
+    if: needs.changes.outputs.godot == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Build the addon's libraries
+        shell: bash
+        run: |
+          git clone --depth 1 https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
+          "$RUNNER_TEMP/emsdk/emsdk" install "$EMSDK_VERSION"
+          "$RUNNER_TEMP/emsdk/emsdk" activate "$EMSDK_VERSION"
+          source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
+          python3 bindings/godot/tool/package.py --build --platform web
+      - name: Export the demo and test it in Chrome
+        shell: bash
+        run: |
+          project=bindings/godot/project
+          for version in "$GODOT_MINIMUM_VERSION" "$GODOT_VERSION"; do
+            release="https://github.com/godotengine/godot-builds/releases/download/$version-stable/Godot_v$version-stable"
+            templates="$HOME/.local/share/godot/export_templates/$version.stable"
+            curl -fsSL --retry 3 -o "$RUNNER_TEMP/godot.zip" "${release}_linux.x86_64.zip"
+            curl -fsSL --retry 3 -o "$RUNNER_TEMP/templates.zip" "${release}_export_templates.tpz"
+            unzip -q -o "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
+            mkdir -p "$templates"
+            unzip -q -o -j "$RUNNER_TEMP/templates.zip" 'templates/web_*' templates/version.txt -d "$templates"
+            rm "$RUNNER_TEMP/templates.zip"
+            godot="$RUNNER_TEMP/Godot_v$version-stable_linux.x86_64"
+            rm -rf "$project/.godot"
+            mkdir -p "$project/.godot" "$project/export/nothreads" "$project/export/threads"
+            # See "Test in Godot" above.
+            echo res://addons/freestick/freestick.gdextension > "$project/.godot/extension_list.cfg"
+            "$godot" --headless --path "$project" --import
+            "$godot" --headless --path "$project" --export-release Web export/nothreads/index.html
+            node bindings/godot/tests/web/test_web.mjs "$project/export/nothreads"
+            sed -i 's/thread_support=false/thread_support=true/' "$project/export_presets.cfg"
+            "$godot" --headless --path "$project" --export-debug Web export/threads/index.html
+            node bindings/godot/tests/web/test_web.mjs "$project/export/threads" --isolated
+            sed -i 's/thread_support=true/thread_support=false/' "$project/export_presets.cfg"
+            rm -rf "$project/export"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: godot-web
+          path: bindings/godot/project/addons/freestick/
+          if-no-files-found: error
+
+  godot-mobile:
+    name: Godot ${{ matrix.platform }}
+    needs: changes
+    if: needs.changes.outputs.godot == 'true'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            platform: android
+          - os: macos-15
+            platform: ios
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build the addon's libraries
+        shell: bash
+        run: python bindings/godot/tool/package.py --build --platform ${{ matrix.platform }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: godot-${{ matrix.platform }}
+          path: bindings/godot/project/addons/freestick/
+          if-no-files-found: error
+
   godot-package:
     name: Godot addon
-    needs: godot
+    needs: [godot, godot-web, godot-mobile]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -500,7 +584,7 @@ jobs:
   result:
     name: Bindings result
     needs: [changes, c-api, flutter, flutter-android, flutter-apple, flutter-windows, dotnet, dotnet-package, python,
-            python-wheels, godot, godot-package]
+            python-wheels, godot, godot-web, godot-mobile, godot-package]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -513,7 +597,7 @@ jobs:
             ${{ needs.flutter-android.result }} ${{ needs.flutter-apple.result }}
             ${{ needs.flutter-windows.result }} ${{ needs.dotnet.result }} ${{ needs.dotnet-package.result }}
             ${{ needs.python.result }} ${{ needs.python-wheels.result }} ${{ needs.godot.result }}
-            ${{ needs.godot-package.result }}
+            ${{ needs.godot-web.result }} ${{ needs.godot-mobile.result }} ${{ needs.godot-package.result }}
         run: |
           echo "results: $RESULTS"
           for result in $RESULTS; do

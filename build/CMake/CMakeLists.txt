@@ -29,7 +29,8 @@ if(FREESTICK_BUILD_TESTS)
 endif()
 
 # Preserve qmake's shared Android library and static desktop/iOS/tvOS libraries.
-if(ANDROID)
+option(FREESTICK_ANDROID_SHARED "Build FreeStick as a shared library on Android; OFF to link it into one of your own" ON)
+if(ANDROID AND FREESTICK_ANDROID_SHARED)
     add_library(FreeStick SHARED)
 else()
     add_library(FreeStick STATIC)
@@ -118,8 +119,9 @@ elseif(ANDROID)
 elseif(EMSCRIPTEN)
     # Browser backend: WebHID (Chrome and Edge) and the Gamepad
     # API. The browser glue is added to whatever module links FreeStick; that
-    # module must be single-threaded and keep the backend's
-    # EMSCRIPTEN_KEEPALIVE entry points.
+    # module must use FreeStick on the browser's main thread and keep the
+    # backend's EMSCRIPTEN_KEEPALIVE entry points.
+    option(FREESTICK_WEB_SIDE_MODULE "Build for an Emscripten side module (-sSIDE_MODULE), such as a game engine extension" OFF)
     set(_webhid_glue "${FREESTICK_ROOT}/src/USB/platform/Web/freestick_webhid.js")
     set(_gamepad_glue "${FREESTICK_ROOT}/src/USB/platform/Web/freestick_gamepad.js")
     target_sources(FreeStick PRIVATE
@@ -129,9 +131,22 @@ elseif(EMSCRIPTEN)
         "${FREESTICK_ROOT}/src/USB/platform/Web/FSWebGamepadJoystickDeviceManager.cpp"
         "${FREESTICK_ROOT}/src/USB/platform/Web/FSWebJoystickDeviceManager.cpp"
     )
-    target_link_options(FreeStick INTERFACE "SHELL:--post-js \"${_webhid_glue}\""
-                                            "SHELL:--post-js \"${_gamepad_glue}\"")
-    set_property(TARGET FreeStick APPEND PROPERTY INTERFACE_LINK_DEPENDS "${_webhid_glue}" "${_gamepad_glue}")
+    if(FREESTICK_WEB_SIDE_MODULE)
+        # A side module cannot carry --post-js: the glue is compiled in, and
+        # runs when the first device manager is made.
+        target_sources(FreeStick PRIVATE "${FREESTICK_ROOT}/src/USB/platform/Web/FSWebSideModule.cpp")
+        target_compile_definitions(FreeStick PRIVATE FREESTICK_WEB_SIDE_MODULE)
+        file(READ "${_webhid_glue}" FREESTICK_WEBHID_GLUE)
+        file(READ "${_gamepad_glue}" FREESTICK_GAMEPAD_GLUE)
+        configure_file("${FREESTICK_ROOT}/src/USB/platform/Web/FSWebGlue.h.in"
+            "${CMAKE_CURRENT_BINARY_DIR}/web-glue/FSWebGlue.h" @ONLY)
+        target_include_directories(FreeStick PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/web-glue")
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_webhid_glue}" "${_gamepad_glue}")
+    else()
+        target_link_options(FreeStick INTERFACE "SHELL:--post-js \"${_webhid_glue}\""
+                                                "SHELL:--post-js \"${_gamepad_glue}\"")
+        set_property(TARGET FreeStick APPEND PROPERTY INTERFACE_LINK_DEPENDS "${_webhid_glue}" "${_gamepad_glue}")
+    endif()
 elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     # HID game controllers through hidraw, other joysticks through evdev.
     target_sources(FreeStick PRIVATE

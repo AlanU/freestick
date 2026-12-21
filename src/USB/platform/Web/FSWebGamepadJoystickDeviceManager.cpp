@@ -78,6 +78,10 @@ void FSWebGamepadJoystickDeviceManager::init()
 {
     FSUpdatableJoystickDeviceManager::init();
     activeManager = this;
+    // The browser may have reported controllers to an earlier manager.
+    EM_ASM({
+        if (Module['freestickGamepad']) Module['freestickGamepad']['announceAll']();
+    });
 }
 
 void FSWebGamepadJoystickDeviceManager::update()
