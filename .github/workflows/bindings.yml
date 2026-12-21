@@ -319,8 +319,9 @@ jobs:
           python bindings/dotnet/tool/prepare_package.py --check
           dotnet pack bindings/dotnet/src/FreeStick -c Release -o "$RUNNER_TEMP/feed"
           version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' bindings/dotnet/src/FreeStick/FreeStick.csproj)
+          # Not with --source: on Windows it takes nuget.org's address for a folder.
           dotnet restore bindings/dotnet/examples/Monitor -p:FreeStickPackage="$version" \
-            --source "$RUNNER_TEMP/feed" --source https://api.nuget.org/v3/index.json
+            -p:RestoreAdditionalProjectSources="$RUNNER_TEMP/feed"
           # Starts and stops FreeStick with the real backends; no controller is needed.
           dotnet run --project bindings/dotnet/examples/Monitor --no-restore -p:FreeStickPackage="$version" -- --check
       - uses: actions/upload-artifact@v4
@@ -451,7 +452,13 @@ jobs:
             folder="$RUNNER_TEMP/godot-$version"
             curl -fsSL --retry 3 -o "$RUNNER_TEMP/godot.zip" \
               "https://github.com/godotengine/godot-builds/releases/download/$version-stable/Godot_v$version-stable_$GODOT_FILE"
-            unzip -q -o "$RUNNER_TEMP/godot.zip" -d "$folder"
+            # The Windows runners have no unzip. Python's does not keep the
+            # permission to run Godot, which the others need.
+            if [ "$RUNNER_OS" = Windows ]; then
+              python -m zipfile -e "$RUNNER_TEMP/godot.zip" "$folder"
+            else
+              unzip -q -o "$RUNNER_TEMP/godot.zip" -d "$folder"
+            fi
             godot=$(find "$folder" -type f \( -name '*_console.exe' -o -path '*/MacOS/Godot' -o -name 'Godot_v*_linux.*' \) | head -1)
             echo "Godot $version: $godot"
             # Godot 4.7 crashes on exit after the first import of a project

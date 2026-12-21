@@ -35,7 +35,7 @@ minimum-version = "build-system.requires"
 wheel.py-api = "py3"
 wheel.packages = ["src/freestick"]
 wheel.install-dir = "freestick"
-build.targets = ["FreeStickCShared"]
+build.targets = ["FreeStickPythonLibrary"]
 # Ignored by git, assembled by tool/prepare_package.py.
 sdist.include = ["/native", "/LICENSE"]
 sdist.exclude = ["/tool", "/.gitignore"]

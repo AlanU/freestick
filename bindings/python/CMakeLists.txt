@@ -18,6 +18,10 @@ set(FREESTICK_BUILD_HARNESS OFF CACHE BOOL "" FORCE)
 set(FREESTICK_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(FREESTICK_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 add_subdirectory("${_freestick}/build/CMake" freestick EXCLUDE_FROM_ALL)
+# What the wheel needs of it. Through a target of this folder: Visual Studio's
+# solution has no excluded targets that nothing depends on.
+add_custom_target(FreeStickPythonLibrary ALL)
+add_dependencies(FreeStickPythonLibrary FreeStickCShared)
 
 # One plain file name: the package loads its own copy by path.
 install(PROGRAMS "$<TARGET_FILE:FreeStickCShared>" DESTINATION .
