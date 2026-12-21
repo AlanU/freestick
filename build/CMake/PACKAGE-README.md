@@ -15,7 +15,7 @@ configuration. Use a compatible C++ toolchain and runtime for your application.
 | --- | --- |
 | macos-universal | Static, arm64 + x86_64, deployment target macOS 12. Link Foundation, GameController, CoreHaptics, CoreFoundation, IOKit and ForceFeedback frameworks. |
 | windows-x64, windows-x86, windows-arm64 | Static, MSVC 2022 for x64, 32-bit x86 or ARM64, Release `/MD` runtime. Link xinput, dinput8, dxguid, user32, ole32, oleaut32 and comctl32. Use a compatible Visual C++ redistributable. |
-| linux-x64 | Static, Ubuntu 22.04 GCC/libstdc++. Reads controllers through hidraw and evdev; hidraw needs permission for `/dev/hidraw*` (see the Linux part of `build/CMake/README.md` in the FreeStick repository). |
+| linux-x64, linux-arm64 | Static, built on Ubuntu 24.04 with GCC/libstdc++; needs Ubuntu 24.04 or later (or another distribution with glibc 2.39 or later), x86-64 or ARM64. The x86-64 build uses only the x86-64 baseline instruction set. Reads controllers through hidraw and evdev; hidraw needs permission for `/dev/hidraw*` (see the Linux part of `build/CMake/README.md` in the FreeStick repository). |
 | android-* | Shared, NDK 27.2.12479018, API 28+, named ABI, shared libc++. Package both `.so` files in that ABI's `jniLibs` directory; avoid conflicting copies of libc++ from other dependencies. Include/adapt `android/java` in the Android host app and initialize its existing Activity bridge. This is not an AAR or APK. |
 | ios-arm64 | Static, physical iOS devices, deployment target iOS 15. Link Foundation, GameController and CoreHaptics. |
 | ios-simulator-universal | Static, arm64 + x86_64 simulator, deployment target iOS 15. Same frameworks as iOS device. Existing FreeStick headers select the NULL backend in the simulator. |
@@ -37,7 +37,7 @@ FreeStick and exports only the `freestick_*` functions:
 | Package | C API shared library |
 | --- | --- |
 | macos-universal | `lib/libfreestick_c.1.dylib` |
-| linux-x64 | `lib/libfreestick_c.so.1` |
+| linux-x64, linux-arm64 | `lib/libfreestick_c.so.1` |
 | windows-* | `bin/freestick_c.dll` and its import library `lib/freestick_c.lib` |
 | android-* | `lib/libfreestick_c.so` (it uses `libFreeStick.so` and `libc++_shared.so`) |
 | web-wasm | `web/freestick_c.js` and `web/freestick_c.wasm`: a browser module that exports the C API, with the browser glue built in |

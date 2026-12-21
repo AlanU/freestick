@@ -14,7 +14,7 @@ import zipfile
 
 
 PACKAGES = (
-    "macos-universal", "windows-x64", "windows-x86", "windows-arm64", "linux-x64",
+    "macos-universal", "windows-x64", "windows-x86", "windows-arm64", "linux-x64", "linux-arm64",
     "ios-arm64", "ios-simulator-universal", "tvos-arm64", "tvos-simulator-universal",
     "apple-xcframework", "android-arm64-v8a", "android-armeabi-v7a", "android-x86",
     "android-x86_64", "web-wasm",
@@ -54,6 +54,13 @@ def build_library(package, source, cmake):
     build = source / "out" / ("package-" + package)
     libdir = build / "lib"
     desktop = package.startswith(("macos-", "windows-", "linux-"))
+    if package.startswith("linux-"):
+        # Built natively: the package must match this computer.
+        machine = {"x86_64": "x64", "amd64": "x64", "aarch64": "arm64", "arm64": "arm64"}.get(
+            platform.machine().lower())
+        if package != "linux-" + str(machine):
+            raise RuntimeError(package + " must be built on a " + package[6:] + " Linux computer, not "
+                               + platform.machine())
     android = package.startswith("android-")
     web = package == "web-wasm"
     options = [
@@ -139,7 +146,7 @@ def c_api_files(package, build, libdir):
         files["lib/libfreestick_c.so"] = libdir / "libfreestick_c.so"
     elif package == "macos-universal":
         files["lib/libfreestick_c.1.dylib"] = libdir / "libfreestick_c.1.dylib"
-    elif package == "linux-x64":
+    elif package.startswith("linux-"):
         files["lib/libfreestick_c.so.1"] = libdir / "libfreestick_c.so.1"
     # iOS and tvOS: the static library only.
     for destination, path in files.items():

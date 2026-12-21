@@ -35,7 +35,7 @@ FreeStick powers the controller support in the GameSalad engine. It has no depen
 
 On any other platform FreeStick builds with a NULL backend, so code that uses it still compiles and runs, without controllers.
 
-On Linux, controllers work without any setup through evdev. For everything a HID controller reports (its raw values and HID usages), FreeStick reads `/dev/hidraw*`, which the user needs permission for: install your distribution's `steam-devices` package, or add a udev rule as [build/CMake/README.md](build/CMake/README.md) shows.
+On Linux, controllers work without any setup through evdev. For everything a HID controller reports (its raw values and HID usages), FreeStick reads `/dev/hidraw*`, which the user needs permission for: install your distribution's `steam-devices` package, or add a udev rule as [build/CMake/README.md](build/CMake/README.md) shows. The prebuilt Linux packages (x64 and ARM64) need Ubuntu 24.04 or later, or another distribution with glibc 2.39 or later; older systems can build FreeStick from source.
 
 ## Languages and engines
 
@@ -134,7 +134,7 @@ The harness prints controller events as they happen; `--smoke-test` only checks 
 
 ## Using FreeStick in your project
 
-Prebuilt libraries are on the [Releases](https://github.com/AlanU/freestick/releases) page: one ZIP per platform (macOS, iOS, tvOS, an Apple XCFramework, Windows x64, x86 and ARM64, Linux, Android and the web), each with the headers and a README of what to link. Or build FreeStick from source with your project:
+Prebuilt libraries are on the [Releases](https://github.com/AlanU/freestick/releases) page: one ZIP per platform (macOS, iOS, tvOS, an Apple XCFramework, Windows x64, x86 and ARM64, Linux x64 and ARM64, Android and the web), each with the headers and a README of what to link. Or build FreeStick from source with your project:
 
 Add FreeStick to your CMake build and link the `FreeStick::FreeStick` target, which carries the include directory, the C++ requirement and the platform libraries:
 

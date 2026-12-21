@@ -94,12 +94,13 @@ jobs:
           - {package: windows-x64, runner: windows-2022}
           - {package: windows-x86, runner: windows-2022}
           - {package: windows-arm64, runner: windows-2022}
-          - {package: linux-x64, runner: ubuntu-22.04}
-          - {package: android-arm64-v8a, runner: ubuntu-22.04}
-          - {package: android-armeabi-v7a, runner: ubuntu-22.04}
-          - {package: android-x86, runner: ubuntu-22.04}
-          - {package: android-x86_64, runner: ubuntu-22.04}
-          - {package: web-wasm, runner: ubuntu-22.04}
+          - {package: linux-x64, runner: ubuntu-24.04}
+          - {package: linux-arm64, runner: ubuntu-24.04-arm}
+          - {package: android-arm64-v8a, runner: ubuntu-24.04}
+          - {package: android-armeabi-v7a, runner: ubuntu-24.04}
+          - {package: android-x86, runner: ubuntu-24.04}
+          - {package: android-x86_64, runner: ubuntu-24.04}
+          - {package: web-wasm, runner: ubuntu-24.04}
     steps:
       - uses: actions/checkout@v4
         with:
